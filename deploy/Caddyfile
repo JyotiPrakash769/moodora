@@ -1,0 +1,17 @@
+# Cloudflare Tunnel points at this Caddy, which only forwards the public API.
+# The AI service, database and actuator stay private.
+:80 {
+	encode zstd gzip
+	@api path /api/*
+	handle @api {
+		reverse_proxy backend:8080
+	}
+	handle {
+		respond "MOODORA API" 200
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+	}
+}

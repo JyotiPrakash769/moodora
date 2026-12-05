@@ -1,0 +1,48 @@
+# Local stack: PostgreSQL + pgvector, VibeAI (Python), Spring Boot backend, Caddy.
+# Ollama runs natively on the host (GPU access is simpler that way) — see README.
+name: moodora
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: moodora
+      POSTGRES_USER: moodora
+      POSTGRES_PASSWORD: ${MOODORA_DB_PASSWORD:-moodora}
+    # Bound to localhost only: the database is never exposed publicly (spec §15).
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U moodora"]
+      interval: 5s
+      retries: 10
+
+  ai:
+    build: ./ai-service
+    environment:
+      OLLAMA_URL: http://host.docker.internal:11434
+      VIBEAI_MODEL: ${VIBEAI_MODEL:-qwen2.5:3b-instruct}
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    ports: ["127.0.0.1:8000:8000"]
+
+  backend:
+    build: ./backend
+    profiles: [full]          # `docker compose --profile full up` runs the backend in Docker too
+    environment:
+      MOODORA_DB_URL: jdbc:postgresql://db:5432/moodora
+      MOODORA_DB_PASSWORD: ${MOODORA_DB_PASSWORD:-moodora}
+      MOODORA_AI_URL: http://ai:8000
+      MOODORA_CORS_ORIGINS: ${MOODORA_CORS_ORIGINS:-http://localhost:5173}
+    depends_on:
+      db: { condition: service_healthy }
+    ports: ["127.0.0.1:8080:8080"]
+
+  caddy:
+    image: caddy:2
+    profiles: [full]
+    ports: ["127.0.0.1:8443:443", "127.0.0.1:8081:80"]
+    volumes: [./deploy/Caddyfile:/etc/caddy/Caddyfile:ro]
+    depends_on: [backend]
+
+volumes:
+  dbdata:

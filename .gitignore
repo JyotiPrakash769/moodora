@@ -1,0 +1,21 @@
+# build output
+build/
+.gradle/
+node_modules/
+dist/
+*.apk
+*.aab
+.kotlin/
+# IDE
+.idea/
+*.iml
+.vscode/
+local.properties
+# python
+__pycache__/
+.venv/
+.pytest_cache/
+# secrets — never commit
+.env
+*.keystore
+*.jks

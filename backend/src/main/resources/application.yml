@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: moodora-backend
+  datasource:
+    url: ${MOODORA_DB_URL:jdbc:postgresql://localhost:5432/moodora}
+    username: ${MOODORA_DB_USER:moodora}
+    password: ${MOODORA_DB_PASSWORD:moodora}
+  flyway:
+    enabled: true
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+
+moodora:
+  cors:
+    allowed-origins: ${MOODORA_CORS_ORIGINS:http://localhost:5173}
+  ai-service:
+    base-url: ${MOODORA_AI_URL:http://localhost:8000}

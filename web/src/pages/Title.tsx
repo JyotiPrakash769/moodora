@@ -1,0 +1,79 @@
+import { useQuery } from '@tanstack/react-query'
+import { motion } from 'motion/react'
+import { Link, useParams } from 'react-router'
+import { api } from '../api'
+import { Poster } from '../components/Poster'
+import { Status } from '../components/Status'
+import { countryName, duration, languageName, typeLabel } from '../format'
+
+const SHOWN = ['comfort', 'romance', 'hopefulness', 'humour', 'sadness', 'suspense', 'intensity', 'inspiration']
+
+export function Title() {
+  const { id = '' } = useParams()
+  const q = useQuery({ queryKey: ['title', id], queryFn: () => api.title(id) })
+  if (!q.data) return <Status query={q} />
+  const { summary: t, synopsis, aliases, emotionalProfile: ep, source, sourceLicence } = q.data
+
+  return (
+    <article className="grid gap-10 md:grid-cols-[280px_1fr]">
+      <div className="overflow-hidden rounded-3xl ring-1 ring-white/5">
+        <Poster t={t} className="aspect-[2/3] w-full" />
+      </div>
+      <div className="space-y-8">
+        <header className="space-y-3">
+          <p className="text-sm text-silver">
+            {[typeLabel(t.type), t.year, countryName(t.country), languageName(t.language), duration(t)]
+              .filter(Boolean).join(' · ')}
+          </p>
+          <h1 className="font-serif text-4xl md:text-5xl">{t.title}</h1>
+          {t.originalTitle !== t.title && <p className="text-lg text-silver">{t.originalTitle}</p>}
+          {aliases.length > 0 && <p className="text-xs text-silver/70">Also known as {aliases.join(', ')}</p>}
+          <div className="flex flex-wrap gap-2 pt-1">
+            {t.genres.map((g) => (
+              <Link key={g} to={`/explore?genre=${g}`}
+                className="rounded-full border border-white/10 px-3 py-1 text-xs capitalize text-silver hover:text-ivory">
+                {g.replace('-', ' ')}
+              </Link>
+            ))}
+          </div>
+        </header>
+
+        {synopsis && <p className="max-w-2xl text-lg leading-relaxed text-ivory/90">{synopsis}</p>}
+
+        {ep && (
+          <section className="max-w-2xl space-y-4 rounded-3xl border border-white/5 bg-graphite/60 p-6">
+            <div className="flex items-baseline justify-between">
+              <h2 className="font-semibold">Emotional profile</h2>
+              <span className="text-xs text-silver">
+                {ep.verified ? 'Verified' : 'Interpretation · not verified'}
+              </span>
+            </div>
+            <ul className="space-y-3">
+              {SHOWN.filter((k) => k in ep.scores).map((k, i) => (
+                <li key={k} className="grid grid-cols-[110px_1fr_24px] items-center gap-3 text-sm">
+                  <span className="capitalize text-silver">{k}</span>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-white/5">
+                    <motion.div className="h-full rounded-full bg-gradient-to-r from-violet to-lavender"
+                      initial={{ width: 0 }} animate={{ width: `${ep.scores[k] * 10}%` }}
+                      transition={{ delay: 0.1 + i * 0.05, duration: 0.6, ease: [0.22, 1, 0.36, 1] }} />
+                  </div>
+                  <span className="text-right tabular-nums text-silver">{ep.scores[k]}</span>
+                </li>
+              ))}
+            </ul>
+            {ep.endingTone && <p className="text-sm text-silver">Ending tone: <span className="text-ivory">{ep.endingTone}</span></p>}
+          </section>
+        )}
+
+        <section className="max-w-2xl space-y-2">
+          <h2 className="font-semibold">Where to watch</h2>
+          <p className="text-sm text-silver">
+            No verified availability yet for your region. MOODORA only lists authorised services it can confirm.
+          </p>
+        </section>
+
+        {source && <p className="text-xs text-silver/60">Metadata: {source} ({sourceLicence})</p>}
+      </div>
+    </article>
+  )
+}
