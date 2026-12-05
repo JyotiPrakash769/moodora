@@ -1,4 +1,4 @@
-from vibeai.merge import combine, normalise
+from vibeai.merge import combine, ground, normalise
 from vibeai.rules import interpret as by_rules
 from vibeai.schema import MoodInterpretation
 
@@ -50,3 +50,12 @@ def test_mentioned_constraints_stay():
     m = combine(model, by_rules(text), text)
     assert m.countries == ["KR"] and m.languages == ["ko"] and m.content_type == "drama"
     assert "romance" in m.genres and "comedy" not in m.genres
+
+
+def test_show_me_is_not_a_tv_show():
+    from vibeai.rules import interpret as by_rules
+    text = "Show me some underrated gems that feel hopeful"
+    invented = MoodInterpretation(desired_mood="hopeful", content_type="series", engine="llm")
+    assert ground(invented, text).content_type == "any"
+    assert by_rules(text).content_type == "any"
+    assert by_rules("a funny show to unwind").content_type == "series"

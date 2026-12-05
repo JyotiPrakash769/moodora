@@ -67,7 +67,7 @@ function PreferencesForm({ initial, token, languages, countries, genres }: {
     mutationFn: () => api.savePreferences(p),
     onSuccess: (saved) => {
       qc.setQueryData(['prefs', token], saved)
-      qc.invalidateQueries({ queryKey: ['forYou'] })
+      for (const k of ['forYou', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
     },
   })
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => setP((old) => ({ ...old, [k]: v }))

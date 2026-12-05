@@ -35,7 +35,7 @@ public class SecurityConfig {
                 .requestCache(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(a -> a
                         .requestMatchers("/api/v1/users/**", "/api/v1/watchlist/**", "/api/v1/library/**",
-                                "/api/v1/auth/logout", "/api/v1/ai/history/**").authenticated()
+                                "/api/v1/auth/logout", "/api/v1/ai/history/**", "/api/v1/ai/feels-like").authenticated()
                         .anyRequest().permitAll())
                 .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
                     res.setStatus(401);

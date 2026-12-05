@@ -46,6 +46,10 @@ ollama pull paraphrase-multilingual
 
 A 3B Q4 model fits in the RTX 3050 Ti's 4 GB of VRAM. Benchmark before you move to anything larger.
 
+Voice input uses Whisper.cpp (`base`, multilingual, MIT licence) inside the VibeAI container, on the CPU. The model
+(142 MB) downloads into the `whisper-models` volume the first time the service starts. Set `VIBEAI_WHISPER_MODEL`
+to `small` for better accuracy in languages other than English, at about three times the time per clip.
+
 To embed the catalogue and write AI profiles in the background (embedding all titles takes a few minutes;
 AI profiles take about 12 s each, so all of them take hours and can be run in batches):
 
@@ -86,9 +90,17 @@ On a physical phone or through the tunnel, build with your API host:
 - Results arrive in about 6 s. Spoiler-checked notes from the model follow 10–20 s later and replace the instant ones.
 - Feedback (more like this, not my mood, save), "similar feeling" titles, opt-in mood history with per-entry forgetting, and an ending-tone reveal instead of an open spoiler.
 
+**Phase 5 — Advanced VibeAI (done).**
+
+- Voice input on web and Android: speech becomes text with Whisper.cpp on MOODORA's own server, about 4 s for a short request. Recordings stay in memory, are never stored or logged, and are never used to judge anyone's emotions. Whisper does not support Odia, so Odia speakers should type.
+- Read-aloud of the top picks with the device's own voices (Android TextToSpeech, browser speech synthesis); nothing leaves the device.
+- Personalised ranking: picks that feel like titles you enjoyed rise, ones like titles you turned down sink, with a "Because you enjoyed …" credit when the match is close.
+- Time-aware picks ("I have 90 minutes"), and hidden gems both on request ("something underrated") and as a home row.
+- A "Because you enjoyed …" home row of titles that feel like the one you most recently liked, saved or rated highly.
+
 **Next**
 
-- **Phase 5:** voice input, hidden gems and further discovery features from the spec.
+- **Phase 6:** visual polish: animation, navigation, poster loading, loading and error states, accessibility and reduced motion.
 
 ## Principles
 

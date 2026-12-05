@@ -34,6 +34,22 @@ function ForYouRow() {
   return <TitleRow heading={because ? `For you · ${because}` : 'For you'} items={q.data.items} />
 }
 
+/** Lesser-known titles; shaped by your taste when you're signed in. */
+function HiddenGemsRow() {
+  const token = useToken()
+  const q = useQuery({ queryKey: ['hiddenGems', token], queryFn: () => api.hiddenGems(20) })
+  if (!q.data?.items.length) return null
+  return <TitleRow heading={q.data.personalised ? 'Hidden gems for you' : 'Hidden gems'} items={q.data.items.map((g) => g.title)} />
+}
+
+/** "Because you enjoyed X": what feels like the title you most recently liked, saved or rated highly. */
+function FeelsLikeRow() {
+  const token = useToken()
+  const q = useQuery({ queryKey: ['feelsLike', token], queryFn: () => api.feelsLike(20), enabled: !!token })
+  if (!q.data?.items.length) return null
+  return <TitleRow heading={`Because you enjoyed ${q.data.basedOn.title}`} items={q.data.items.map((i) => i.title)} />
+}
+
 export function Home() {
   const first = useQuery({ queryKey: ['row', {}], queryFn: () => api.titles({ size: 20 }) })
   return (
@@ -54,7 +70,10 @@ export function Home() {
       </section>
       <Status query={first} empty="The catalogue is empty." />
       {first.isSuccess && <ForYouRow />}
-      {first.isSuccess && ROWS.map((r) => <Row key={r.heading} {...r} />)}
+      {first.isSuccess && <FeelsLikeRow />}
+      {first.isSuccess && ROWS.slice(0, 1).map((r) => <Row key={r.heading} {...r} />)}
+      {first.isSuccess && <HiddenGemsRow />}
+      {first.isSuccess && ROWS.slice(1).map((r) => <Row key={r.heading} {...r} />)}
     </div>
   )
 }

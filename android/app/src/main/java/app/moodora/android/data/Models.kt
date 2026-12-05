@@ -77,6 +77,9 @@ data class MoodInterpretation(
     val intensity: String? = null,
     val ending: String = "any",
     val avoid: List<String> = emptyList(),
+    /** Longest film or episode that fits the time the person said they have. */
+    @SerialName("max_minutes") val maxMinutes: Int? = null,
+    @SerialName("hidden_gems") val hiddenGems: Boolean = false,
     val clarification: String? = null,
     val engine: String = "rules",
 )
@@ -95,6 +98,8 @@ data class Recommendation(
     val feel: List<String> = emptyList(),
     val feelVerified: Boolean = false,
     val saved: Boolean = false,
+    /** A title the person enjoyed that feels much like this one. */
+    val because: String? = null,
 )
 
 @Serializable
@@ -110,6 +115,9 @@ data class RecommendResult(
 )
 
 @Serializable
+data class TranscribeResponse(val text: String)
+
+@Serializable
 data class ExplainRequest(val want: String, val titleIds: List<String>)
 
 @Serializable
@@ -123,6 +131,15 @@ data class SimilarItem(val title: TitleSummary, val sharedFeel: List<String> = e
 
 @Serializable
 data class SimilarResponse(val items: List<SimilarItem> = emptyList())
+
+@Serializable
+data class Gem(val title: TitleSummary, val feel: List<String> = emptyList(), val feelVerified: Boolean = false, val because: String? = null)
+
+@Serializable
+data class Gems(val personalised: Boolean = false, val items: List<Gem> = emptyList())
+
+@Serializable
+data class FeelsLike(val basedOn: TitleSummary, val items: List<SimilarItem> = emptyList())
 
 @Serializable
 data class MoodHistoryEntry(val id: String, val text: String, val createdAt: String, val results: Int = 0)

@@ -1,5 +1,22 @@
 package app.moodora.android.ui.screens
 
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import app.moodora.android.voice.Speaker
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -85,8 +102,27 @@ fun MoodScreen(vm: MoodViewModel, onOpen: (String) -> Unit, onSignIn: () -> Unit
     val haptics = LocalHapticFeedback.current
     val r = s.result
     val m = r?.interpretation
+    val context = LocalContext.current
+    val level by vm.recorder.level.collectAsStateWithLifecycle()
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(Unit) { onDispose { speaker.shutdown() } }
+    val speaking by speaker.speaking.collectAsStateWithLifecycle()
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) vm.startVoice() else vm.voiceDenied()
+    }
+    val onMic = {
+        if (s.voice == Voice.Recording) {
+            haptics.performHapticFeedback(HapticFeedbackType.ToggleOff); vm.stopVoice()
+        } else {
+            haptics.performHapticFeedback(HapticFeedbackType.ToggleOn)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.startVoice()
+            else askMic.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    LaunchedEffect(s.voiceError) { if (s.voiceError != null) haptics.performHapticFeedback(HapticFeedbackType.Reject) }
     val orbState = when {
-        s.thinking -> OrbState.Processing
+        s.thinking || s.voice == Voice.Transcribing -> OrbState.Processing
+        s.voice == Voice.Recording -> OrbState.Listening
         r != null -> OrbState.Responding
         s.text.isNotBlank() -> OrbState.Listening
         else -> OrbState.Idle
@@ -128,8 +164,17 @@ fun MoodScreen(vm: MoodViewModel, onOpen: (String) -> Unit, onSignIn: () -> Unit
                         focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent,
                     ),
                 )
+                MicButton(s.voice, level, enabled = !s.thinking, onClick = onMic)
                 PillButton(if (s.thinking) "…" else if (s.clarifying) "Answer" else "Find", { vm.submit(s.text) },
                     style = PillStyle.Primary, enabled = s.text.isNotBlank() && !s.thinking, haptic = HapticFeedbackType.Confirm)
+            }
+            val voiceLine = when (s.voice) {
+                Voice.Recording -> "Listening… tap ■ when you’re done. Your voice becomes text on MOODORA’s server and is never stored."
+                Voice.Transcribing -> "Turning that into words…"
+                Voice.Idle -> s.voiceError
+            }
+            AnimatedVisibility(voiceLine != null, enter = fadeIn(), exit = fadeOut()) {
+                Text(voiceLine.orEmpty(), color = Silver, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
             }
             if (r == null && !s.thinking) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
@@ -154,6 +199,13 @@ fun MoodScreen(vm: MoodViewModel, onOpen: (String) -> Unit, onSignIn: () -> Unit
             if (r != null && !s.clarifying) {
                 r.note?.let { Text(it, color = Silver, textAlign = TextAlign.Center) }
                 val shown = r.items.filterNot { it.title.id in s.hidden }
+                if (shown.isNotEmpty()) {
+                    TextButton(onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        if (speaking) speaker.stop()
+                        else speaker.speak(shown.take(3).map { "${it.title.title}. ${it.explanation}" })
+                    }) { Text(if (speaking) "■  Stop reading" else "🔊  Read the top picks aloud", color = Silver) }
+                }
                 r.items.forEachIndexed { i, item ->
                     key(item.title.id) {
                         AnimatedVisibility(
@@ -175,6 +227,41 @@ fun MoodScreen(vm: MoodViewModel, onOpen: (String) -> Unit, onSignIn: () -> Unit
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun MicButton(voice: Voice, level: Float, enabled: Boolean, onClick: () -> Unit) {
+    val recording = voice == Voice.Recording
+    val glow by animateDpAsState(if (recording) (4 + level * 12).dp else 0.dp, spring(stiffness = Spring.StiffnessMedium), label = "micGlow")
+    Box(
+        Modifier.padding(end = 6.dp).size(44.dp + glow * 2).clip(CircleShape).background(Lavender.copy(alpha = if (recording) .2f else 0f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape).background(if (recording) Lavender else Color.Transparent)
+                .clickable(enabled = enabled && voice != Voice.Transcribing, onClickLabel = if (recording) "Stop recording" else "Speak instead", onClick = onClick)
+                .semantics { contentDescription = if (recording) "Stop recording" else "Speak instead" },
+            contentAlignment = Alignment.Center,
+        ) {
+            when (voice) {
+                Voice.Recording -> Box(Modifier.size(12.dp).clip(RoundedCornerShape(2.dp)).background(Obsidian))
+                Voice.Transcribing -> CircularProgressIndicator(Modifier.size(18.dp), color = Silver, strokeWidth = 2.dp)
+                Voice.Idle -> MicGlyph(if (enabled) Silver else Silver.copy(.4f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MicGlyph(color: Color) {
+    Canvas(Modifier.size(22.dp)) {
+        val w = size.width
+        val stroke = Stroke(width = w * .08f, cap = StrokeCap.Round)
+        drawRoundRect(color, topLeft = Offset(w * .37f, w * .12f), size = Size(w * .26f, w * .46f),
+            cornerRadius = CornerRadius(w * .13f), style = stroke)
+        drawArc(color, 0f, 180f, false, topLeft = Offset(w * .22f, w * .3f), size = Size(w * .56f, w * .46f), style = stroke)
+        drawLine(color, Offset(w * .5f, w * .76f), Offset(w * .5f, w * .9f), strokeWidth = w * .08f, cap = StrokeCap.Round)
     }
 }
 
@@ -220,6 +307,7 @@ private fun Pick(
             Crossfade(r.explanation, animationSpec = tween(350), label = "note") { note ->
                 Text(note, style = MaterialTheme.typography.bodyMedium, color = Ivory.copy(alpha = .9f))
             }
+            r.because?.let { Text("Because you enjoyed $it", color = Lavender, style = MaterialTheme.typography.labelSmall) }
             if (r.feel.isNotEmpty()) {
                 Text("Feels " + r.feel.joinToString(" · ") + if (r.feelVerified) "" else " · interpretation",
                     color = Silver, style = MaterialTheme.typography.labelSmall)
@@ -248,7 +336,8 @@ private fun Understanding(m: MoodInterpretation) {
         m.desiredMood?.let { "Want to feel $it" },
         m.contentType.takeIf { it != "any" },
     ) + m.genres + m.countries.map(::countryName) +
-        listOfNotNull(m.intensity?.let { "$it intensity" }, m.ending.takeIf { it != "any" }?.let { "$it ending" }) + m.avoid.map { "Avoid $it" }
+        listOfNotNull(m.intensity?.let { "$it intensity" }, m.ending.takeIf { it != "any" }?.let { "$it ending" }) + m.avoid.map { "Avoid $it" } +
+        listOfNotNull(m.maxMinutes?.let { "Up to $it min" }, "Hidden gems".takeIf { m.hiddenGems })
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Here’s what I understood", color = Silver, style = MaterialTheme.typography.bodyMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),

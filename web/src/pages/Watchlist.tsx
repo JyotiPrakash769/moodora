@@ -44,7 +44,7 @@ function Library({ token }: { token: string }) {
   const lists = useQuery({ queryKey: ['watchlist', token, 'lists'], queryFn: api.lists })
   const watched = useQuery({ queryKey: ['watched', token], queryFn: () => api.watched(), enabled: tab === 'watched' })
   const refresh = () => {
-    for (const k of ['watchlist', 'state', 'forYou', 'watched']) qc.invalidateQueries({ queryKey: [k] })
+    for (const k of ['watchlist', 'state', 'forYou', 'watched', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
   }
   const remove = useMutation({
     mutationFn: (titleId: string) => api.unsave(titleId, tab || undefined),

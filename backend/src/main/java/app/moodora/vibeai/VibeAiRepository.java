@@ -27,11 +27,21 @@ public class VibeAiRepository {
     /** Everything the ranker needs about one title. {@code similarity} is null without a query vector. */
     public record Candidate(long id, String type, String country, String language, double popularity, String synopsis,
                             List<String> genres, Map<String, Integer> scores, String method, boolean verified,
-                            String endingTone, Double similarity) {}
+                            String endingTone, Double similarity, Integer minutes, double pct) {}
 
     /** Hard constraints from the request and the person's own history. Empty lists mean "no constraint". */
     public record Constraints(List<String> types, List<String> countries, List<String> languages,
-                              List<String> genres, List<String> excludedGenres, Set<Long> excludedIds) {}
+                              List<String> genres, List<String> excludedGenres, Set<Long> excludedIds,
+                              Integer maxMinutes, boolean hiddenGems) {
+        /** The same limits with the format, country and language loosened. */
+        Constraints loosen(boolean place) {
+            return new Constraints(List.of(), place ? List.of() : countries, place ? List.of() : languages, genres,
+                    excludedGenres, excludedIds, maxMinutes, hiddenGems);
+        }
+    }
+
+    /** Lesser-known: within this band of popularity for its source. The very bottom is often thin data. */
+    static final double GEM_MIN = 0.08, GEM_MAX = 0.6;
 
     private static final String GENRES_OF = "ARRAY(SELECT g.slug FROM title_genres tg JOIN genres g ON g.id = tg.genre_id"
             + " WHERE tg.title_id = t.id ORDER BY g.slug)";
@@ -48,6 +58,9 @@ public class VibeAiRepository {
         if (!c.excludedGenres().isEmpty()) where.append(" AND NOT EXISTS (SELECT 1 FROM title_genres tg JOIN genres g ON g.id = tg.genre_id"
                 + " WHERE tg.title_id = t.id AND g.slug = ANY(CAST(:xg AS TEXT[])))");
         if (!c.excludedIds().isEmpty()) where.append(" AND t.id <> ALL(CAST(:xid AS BIGINT[]))");
+        // A film that runs well past the time someone has is out; series fit episode by episode.
+        if (c.maxMinutes() != null) where.append(" AND COALESCE(t.runtime_minutes, t.episode_minutes, 0) <= :maxmin");
+        if (c.hiddenGems()) where.append(" AND t.id IN (SELECT id FROM title_popularity WHERE pct BETWEEN " + GEM_MIN + " AND " + GEM_MAX + ")");
         String genreMatch = c.genres().isEmpty() ? "" : " AND EXISTS (SELECT 1 FROM title_genres tg JOIN genres g ON g.id = tg.genre_id"
                 + " WHERE tg.title_id = t.id AND g.slug = ANY(CAST(:genres AS TEXT[])))";
 
@@ -64,9 +77,11 @@ public class VibeAiRepository {
         String sim = queryVector == null ? "NULL::float8"
                 : "(SELECT 1 - (e.embedding <=> CAST(:q AS vector)) FROM title_embeddings e WHERE e.title_id = t.id AND e.model = :model)";
         var spec = jdbc.sql("WITH pool AS (" + String.join(" UNION ", pools) + ")"
-                + " SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, "
+                + " SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, CASE WHEN t.runtime_minutes IS NOT NULL THEN t.runtime_minutes ELSE t.episode_minutes END AS minutes, tp.pct, "
                 + GENRES_OF + " AS genres, p.*, " + sim + " AS sim"
-                + " FROM pool JOIN titles t ON t.id = pool.id LEFT JOIN title_emotional_profiles p ON p.title_id = t.id");
+                + " FROM pool JOIN titles t ON t.id = pool.id JOIN title_popularity tp ON tp.id = t.id"
+                + " LEFT JOIN title_emotional_profiles p ON p.title_id = t.id");
+        if (c.maxMinutes() != null) spec = spec.param("maxmin", c.maxMinutes() + 10);
         if (!c.types().isEmpty()) spec = spec.param("types", c.types().toArray(String[]::new));
         if (!c.countries().isEmpty()) spec = spec.param("ccs", c.countries().toArray(String[]::new));
         if (!c.languages().isEmpty()) spec = spec.param("langs", c.languages().toArray(String[]::new));
@@ -80,8 +95,8 @@ public class VibeAiRepository {
     /** The same facts for given titles, in the order asked. */
     public List<Candidate> candidatesById(List<Long> ids) {
         if (ids.isEmpty()) return List.of();
-        var rows = jdbc.sql("SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, "
-                        + GENRES_OF + " AS genres, p.*, NULL::float8 AS sim FROM titles t"
+        var rows = jdbc.sql("SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, CASE WHEN t.runtime_minutes IS NOT NULL THEN t.runtime_minutes ELSE t.episode_minutes END AS minutes, tp.pct, "
+                        + GENRES_OF + " AS genres, p.*, NULL::float8 AS sim FROM titles t JOIN title_popularity tp ON tp.id = t.id"
                         + " LEFT JOIN title_emotional_profiles p ON p.title_id = t.id WHERE t.id = ANY(CAST(:ids AS BIGINT[]))")
                 .param("ids", ids.toArray(Long[]::new)).query(this::candidate).list();
         var byId = new java.util.HashMap<Long, Candidate>();
@@ -108,7 +123,8 @@ public class VibeAiRepository {
         return new Candidate(rs.getLong("id"), rs.getString("content_type"), cc == null ? null : cc.strip(),
                 rs.getString("original_language"), rs.getDouble("popularity"), rs.getString("synopsis"),
                 List.of((String[]) rs.getArray("genres").getArray()), scores, rs.getString("method"),
-                rs.getBoolean("verified"), rs.getString("ending_tone"), rs.getObject("sim", Double.class));
+                rs.getBoolean("verified"), rs.getString("ending_tone"), rs.getObject("sim", Double.class),
+                rs.getObject("minutes", Integer.class), Optional.ofNullable(rs.getObject("pct", Double.class)).orElse(0.5));
     }
 
     /** The active embedding model, if the catalogue has been embedded. */
@@ -148,6 +164,30 @@ public class VibeAiRepository {
     public Set<Long> savedBy(long userId) {
         return Set.copyOf(jdbc.sql("SELECT i.title_id FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = :u")
                 .param("u", userId).query(Long.class).list());
+    }
+
+    /** A title the person showed they enjoyed, with its emotional profile. */
+    public record Felt(long id, String title, Map<String, Integer> scores) {}
+
+    /**
+     * Profiles of titles the person enjoyed (liked in Mood AI, saved, or rated 8+) or turned away
+     * ("dislike", "not my mood"), most recent first. Used only while personalisation is on.
+     */
+    public List<Felt> felt(long userId, boolean enjoyed) {
+        String ids = enjoyed ? """
+                SELECT title_id, created_at FROM user_title_signals WHERE user_id = :u AND signal = 'like'
+                UNION ALL SELECT i.title_id, i.added_at FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = :u
+                UNION ALL SELECT title_id, rated_at FROM user_ratings WHERE user_id = :u AND rating >= 8"""
+                : "SELECT title_id, created_at FROM user_title_signals WHERE user_id = :u AND signal IN ('dislike', 'not_my_mood')";
+        return jdbc.sql("SELECT t.id, COALESCE(t.international_title, t.original_title) AS name, p.* FROM (SELECT title_id, max(created_at) AS at FROM ("
+                        + ids + ") x(title_id, created_at) GROUP BY title_id) f"
+                        + " JOIN titles t ON t.id = f.title_id JOIN title_emotional_profiles p ON p.title_id = t.id ORDER BY f.at DESC, t.id LIMIT 40")
+                .param("u", userId)
+                .query((rs, n) -> {
+                    Map<String, Integer> scores = new LinkedHashMap<>();
+                    for (String a : Emotions.ATTRIBUTES) scores.put(a, rs.getInt(a));
+                    return new Felt(rs.getLong("id"), rs.getString("name"), scores);
+                }).list();
     }
 
     /** Genres of titles the person liked in recommendations. */

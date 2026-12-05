@@ -55,6 +55,27 @@ public class VibeAiController {
 
     public record MoodRequest(@NotBlank @Size(max = 2000) String text) {}
 
+    static final int MAX_AUDIO_BYTES = 2_000_000; // 30 s of 16 kHz mono 16-bit is about 1 MB
+
+    public record TranscribeResponse(String text) {}
+
+    /**
+     * Voice input (spec §17): a WAV recording up to 30 s becomes text, which the client then sends to
+     * {@code /recommend} as usual. The audio is never stored or logged, and is not used to judge anyone's emotions.
+     */
+    @PostMapping(value = "/transcribe", consumes = {"audio/wav", "audio/x-wav", "audio/wave"})
+    TranscribeResponse transcribe(@RequestBody byte[] wav) {
+        if (wav.length > MAX_AUDIO_BYTES) throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Recordings can be up to 30 seconds");
+        if (wav.length < 1_000) throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, "That was too short to hear");
+        try {
+            return new TranscribeResponse(gate.run(() -> ai.transcribe(wav)).text());
+        } catch (VibeAiClient.UnusableAudio e) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_CONTENT, e.getMessage());
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Voice input is unavailable right now");
+        }
+    }
+
     @PostMapping("/mood/interpret")
     Map<String, Object> interpret(@Valid @RequestBody MoodRequest req) {
         try {
@@ -120,6 +141,19 @@ public class VibeAiController {
         var profile = catalog.emotionalProfile(id);
         if (profile.isEmpty()) return new SimilarResponse(List.of());
         return new SimilarResponse(recommender.similar(id, profile.get().scores(), Math.min(size, 24)));
+    }
+
+    /** Lesser-known titles; shaped by the person's taste when they're signed in with personalisation on. */
+    @GetMapping("/hidden-gems")
+    Recommender.Gems hiddenGems(@RequestParam(defaultValue = "12") @Min(1) @Max(24) int size, @AuthenticationPrincipal AuthUser user) {
+        return recommender.hiddenGems(user, size);
+    }
+
+    /** "Because you enjoyed X": titles that feel like the one the person most recently liked, saved or rated highly. */
+    @GetMapping("/feels-like")
+    ResponseEntity<Recommender.FeelsLike> feelsLike(@RequestParam(defaultValue = "12") @Min(1) @Max(24) int size,
+                                                    @AuthenticationPrincipal AuthUser user) {
+        return recommender.feelsLike(user, size).map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     /** Saved mood requests: only exists for people who turned on "Save mood history". */

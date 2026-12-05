@@ -57,6 +57,9 @@ export type MoodInterpretation = {
   intensity: string | null
   ending: string
   avoid: string[]
+  /** Longest film or episode that fits the time the person said they have. */
+  max_minutes?: number | null
+  hidden_gems?: boolean
   clarification: string | null
   engine: 'llm' | 'rules'
 }
@@ -73,6 +76,8 @@ export type Recommendation = {
   feel: string[]
   feelVerified: boolean
   saved: boolean
+  /** A title the person enjoyed that feels much like this one. */
+  because: string | null
 }
 export type RecommendResult = {
   sessionId: string | null
@@ -84,6 +89,7 @@ export type RecommendResult = {
   want: string | null
 }
 export type SimilarItem = { title: TitleSummary; sharedFeel: string[] }
+export type Gem = { title: TitleSummary; feel: string[]; feelVerified: boolean; because: string | null }
 export type MoodHistoryEntry = { id: string; text: string; createdAt: string; results: number }
 
 // ------------------------------------------------------------------ accounts & library (mirror account/, library/)
@@ -171,10 +177,17 @@ export const api = {
   interpret: (text: string) =>
     request<MoodInterpretation>('/ai/mood/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
   recommend: (text: string, size = 12) => request<RecommendResult>('/ai/recommend', json('POST', { text, size })),
+  transcribe: (wav: Blob) =>
+    request<{ text: string }>('/ai/transcribe', { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } })
+      .then((r) => r.text),
   explain: (want: string, titleIds: string[]) =>
     request<{ explanations: Record<string, string> }>('/ai/explain', json('POST', { want, titleIds })),
   feedback: (titleId: string, signal: Signal, sessionId: string | null, undo = false) =>
     request<void>('/ai/feedback', json('POST', { titleId, signal, sessionId, undo })),
+  hiddenGems: (size = 20) => request<{ personalised: boolean; items: Gem[] }>(`/ai/hidden-gems?size=${size}`),
+  /** null when there's nothing recent to go on (204). */
+  feelsLike: (size = 20) =>
+    request<{ basedOn: TitleSummary; items: SimilarItem[] } | undefined>(`/ai/feels-like?size=${size}`).then((r) => r ?? null),
   similar: (id: string, size = 12) => request<{ items: SimilarItem[] }>(`/ai/similar/${id}?size=${size}`),
   moodHistory: () => request<MoodHistoryEntry[]>('/ai/history'),
   forgetMood: (id: string) => request<void>(`/ai/history/${id}`, json('DELETE')),

@@ -27,7 +27,10 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class Recommender {
     /** How much each signal counts. Components that don't apply to a request drop out of the average. */
-    static final double W_MOOD = 0.35, W_SEMANTIC = 0.25, W_GENRE = 0.25, W_ENDING = 0.12, W_TASTE = 0.08, W_POPULAR = 0.07;
+    static final double W_MOOD = 0.35, W_SEMANTIC = 0.25, W_GENRE = 0.25, W_ENDING = 0.12, W_TASTE = 0.08, W_POPULAR = 0.07,
+            W_FEEL = 0.12, W_TIME = 0.10;
+    /** How alike two profiles must be before a pick is credited to something the person enjoyed. */
+    static final double BECAUSE = 0.88;
     static final int AI_EXPLANATIONS = 4;
 
     private final VibeAiClient ai;
@@ -44,8 +47,9 @@ public class Recommender {
         this.json = json;
     }
 
+    /** {@code because}: a title the person enjoyed that feels much like this one, when there is one. */
     public record Item(TitleSummary title, String explanation, String explanationSource, List<String> feel,
-                       boolean feelVerified, boolean saved) {}
+                       boolean feelVerified, boolean saved, String because) {}
 
     /** {@code want}: a short description of the request (not the person's words) to pass to {@link #explain}. */
     public record Result(UUID sessionId, Interpretation interpretation, List<Item> items, boolean personalised,
@@ -53,8 +57,9 @@ public class Recommender {
 
     /** What the ranker knows about the person, when they're signed in and personalisation is on. */
     record Person(Set<Long> excluded, Set<Long> saved, Set<String> languages, Set<String> countries, Set<String> genres,
-                  String endingPreference) {
-        static final Person NONE = new Person(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null);
+                  String endingPreference, List<VibeAiRepository.Felt> enjoyed, Map<String, Double> likedFeel,
+                  Map<String, Double> avoidedFeel) {
+        static final Person NONE = new Person(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null, List.of(), Map.of(), Map.of());
     }
 
     public Result recommend(String text, int size, AuthUser user) {
@@ -71,7 +76,9 @@ public class Recommender {
                 m.languages().stream().filter(l -> l.length() <= 3).map(l -> l.toLowerCase(Locale.ROOT)).toList(),
                 repo.genreSlugs(m.genres()),
                 repo.genreSlugs(m.avoid()),
-                person.excluded());
+                person.excluded(),
+                m.maxMinutes(),
+                m.wantsHiddenGems());
         List<Wish> wishes = Emotions.wishes(m.desiredMood(), m.intensity(), m.avoid());
 
         // Semantic retrieval uses the request's own words; they go only to the local model and are not stored here.
@@ -85,14 +92,12 @@ public class Recommender {
         // Nothing fits every hard limit: loosen the format first, then place and language, and say so.
         String loosened = null;
         if (ranked.isEmpty() && !constraints.types().isEmpty()) {
-            constraints = new Constraints(List.of(), constraints.countries(), constraints.languages(), constraints.genres(),
-                    constraints.excludedGenres(), constraints.excludedIds());
+            constraints = constraints.loosen(false);
             ranked = rank(repo.candidates(constraints, wishes, vector, model, 300), m, constraints, wishes, person, size);
             loosened = "Nothing matched that format, so these include others.";
         }
         if (ranked.isEmpty() && (!constraints.countries().isEmpty() || !constraints.languages().isEmpty())) {
-            constraints = new Constraints(List.of(), List.of(), List.of(), constraints.genres(),
-                    constraints.excludedGenres(), constraints.excludedIds());
+            constraints = constraints.loosen(true);
             ranked = rank(repo.candidates(constraints, wishes, vector, model, 300), m, constraints, wishes, person, size);
             loosened = "Nothing from there matched yet, so these come from elsewhere.";
         }
@@ -103,7 +108,7 @@ public class Recommender {
             TitleSummary s = summaries.get(c.id());
             if (s == null) continue;
             items.add(new Item(s, templateExplanation(c, m, constraints), "template", Emotions.traits(c.scores(), 3),
-                    c.verified(), person.saved().contains(c.id())));
+                    c.verified(), person.saved().contains(c.id()), because(c, person.enjoyed())));
         }
 
         UUID session = null;
@@ -113,7 +118,9 @@ public class Recommender {
         }
         String note = items.isEmpty() ? "Nothing in the catalogue matches all of that yet. Try fewer conditions."
                 : loosened != null ? loosened
-                : items.size() < Math.min(size, 6) ? "Only a few titles match all of that. Loosen a condition to see more." : null;
+                : items.size() < Math.min(size, 6) ? "Only a few titles match all of that. Loosen a condition to see more."
+                : m.maxMinutes() != null ? "Films that fit in about " + m.maxMinutes() + " minutes, and series you can watch an episode at a time."
+                : null;
         return new Result(session, m, items, personalised, vector != null, note, want(m, constraints));
     }
 
@@ -121,8 +128,46 @@ public class Recommender {
         var genres = new LinkedHashSet<>(p.favouriteGenres());
         genres.addAll(repo.likedGenres(userId));
         var taste = catalog.taste(userId, p.preferredLanguages(), p.favouriteCountries(), List.copyOf(genres));
+        var enjoyed = repo.felt(userId, true);
+        var avoided = repo.felt(userId, false);
         return new Person(repo.excludedFor(userId), repo.savedBy(userId), Set.copyOf(taste.languages()),
-                Set.copyOf(taste.countries()), Set.copyOf(taste.genres()), p.endingPreference());
+                Set.copyOf(taste.countries()), Set.copyOf(taste.genres()), p.endingPreference(), enjoyed,
+                enjoyed.size() >= 2 ? centroid(enjoyed) : Map.of(), avoided.size() >= 2 ? centroid(avoided) : Map.of());
+    }
+
+    /** The average feel of a set of titles. */
+    static Map<String, Double> centroid(List<VibeAiRepository.Felt> titles) {
+        var out = new java.util.LinkedHashMap<String, Double>();
+        for (String a : Emotions.ATTRIBUTES) {
+            out.put(a, titles.stream().mapToDouble(t -> t.scores().getOrDefault(a, 0)).average().orElse(0));
+        }
+        return out;
+    }
+
+    /** 0–1: how alike two profiles feel (1 − mean absolute difference over the shared attributes, on a 0–10 scale). */
+    static double alike(Map<String, Integer> scores, Map<String, ? extends Number> other) {
+        double diff = 0;
+        int n = 0;
+        for (var e : scores.entrySet()) {
+            Number o = other.get(e.getKey());
+            if (o == null) continue;
+            diff += Math.abs(e.getValue() - o.doubleValue());
+            n++;
+        }
+        return n == 0 ? 0 : 1 - diff / n / 10;
+    }
+
+    /** The enjoyed title this one feels most like, if they are close. */
+    static String because(Candidate c, List<VibeAiRepository.Felt> enjoyed) {
+        if (c.scores().isEmpty()) return null;
+        VibeAiRepository.Felt best = null;
+        double bestScore = BECAUSE;
+        for (var f : enjoyed) {
+            if (f.id() == c.id()) continue;
+            double a = alike(c.scores(), f.scores());
+            if (a >= bestScore) { best = f; bestScore = a; }
+        }
+        return best == null ? null : best.title();
     }
 
     // ---------------------------------------------------------------- ranking (spec §12.1, step 4)
@@ -160,12 +205,25 @@ public class Recommender {
                 weights += endingWeight;
             }
             if (!person.languages().isEmpty() || !person.countries().isEmpty() || !person.genres().isEmpty()) {
-                double t = (person.languages().contains(c.language()) ? 0.5 : 0) + (person.countries().contains(c.country()) ? 0.3 : 0)
+                double t = (has(person.languages(), c.language()) ? 0.5 : 0) + (has(person.countries(), c.country()) ? 0.3 : 0)
                         + (c.genres().stream().anyMatch(person.genres()::contains) ? 0.2 : 0);
                 sum += W_TASTE * t;
                 weights += W_TASTE;
             }
-            sum += W_POPULAR * Math.min(1, c.popularity() / 100);
+            // How it feels next to what the person enjoyed, and away from what they turned down.
+            if (!person.likedFeel().isEmpty() && !c.scores().isEmpty()) {
+                double liked = clamp((alike(c.scores(), person.likedFeel()) - 0.6) / 0.35);
+                double avoided = person.avoidedFeel().isEmpty() ? 0 : clamp((alike(c.scores(), person.avoidedFeel()) - 0.8) / 0.15);
+                sum += W_FEEL * Math.max(0, liked - 0.5 * avoided);
+                weights += W_FEEL;
+            }
+            // Time-aware: titles that are known to fit beat ones whose length isn't known.
+            if (m.maxMinutes() != null) {
+                sum += W_TIME * (c.minutes() != null && c.minutes() <= m.maxMinutes() + 10 ? 1 : 0.3);
+                weights += W_TIME;
+            }
+            // Popularity is judged within each source, whose scales differ. Hidden gems turn it around.
+            sum += W_POPULAR * (constraints.hiddenGems() ? 1 - c.pct() : c.pct());
             weights += W_POPULAR;
             scored.add(new Scored(c, sum / weights));
         }
@@ -200,6 +258,11 @@ public class Recommender {
             case "ambiguous" -> clamp(s.getOrDefault("complexity", 0) / 10.0);
             default -> 0.5;
         };
+    }
+
+    /** Immutable sets throw on contains(null); titles can lack a country or language. */
+    private static boolean has(Set<String> set, String value) {
+        return value != null && set.contains(value);
     }
 
     private static double clamp(double v) {
@@ -264,6 +327,76 @@ public class Recommender {
         var out = new java.util.LinkedHashMap<UUID, String>();
         ai.explain(want, facts).forEach((k, v) -> out.put(UUID.fromString(k), v));
         return out;
+    }
+
+    // ---------------------------------------------------------------- hidden gems (spec §5.4)
+
+    public record Gem(TitleSummary title, List<String> feel, boolean feelVerified, String because) {}
+
+    public record Gems(boolean personalised, List<Gem> items) {}
+
+    /**
+     * Lesser-known titles (by popularity within their own source) that suit the person's taste when they
+     * have one, else titles with the most trustworthy emotional profiles. The order shifts a little each day.
+     */
+    public Gems hiddenGems(AuthUser user, int size) {
+        Preferences prefs = user == null ? null : accounts.preferences(user.id());
+        boolean personalised = prefs != null && prefs.personalisationEnabled();
+        Person person = personalised ? person(user.id(), prefs) : Person.NONE;
+        var skip = new HashSet<>(person.excluded());
+        skip.addAll(person.saved());
+        var k = new Constraints(List.of(), List.of(), List.of(), List.of(), List.of(), skip, null, true);
+        long day = java.time.LocalDate.now().toEpochDay();
+
+        var scored = new ArrayList<Scored>();
+        for (Candidate c : repo.candidates(k, List.of(), null, null, 400)) {
+            if (c.scores().isEmpty() || c.synopsis() == null) continue;
+            double trust = switch (c.method() == null ? "" : c.method()) {
+                case "manual", "community" -> 1;
+                case "ai" -> 0.85;
+                default -> 0.45;   // rule profiles are coarse: they shouldn't carry a "gem" on their own
+            };
+            double taste = (has(person.languages(), c.language()) ? 0.5 : 0) + (has(person.countries(), c.country()) ? 0.3 : 0)
+                    + (c.genres().stream().anyMatch(person.genres()::contains) ? 0.2 : 0);
+            double jitter = Math.floorMod(java.util.Objects.hash(c.id(), day), 1000) / 1000.0;
+            double score = person.likedFeel().isEmpty()
+                    ? 0.6 * trust + 0.25 * taste + 0.15 * jitter
+                    : 0.5 * clamp((alike(c.scores(), person.likedFeel()) - 0.6) / 0.35) + 0.25 * trust + 0.15 * taste + 0.1 * jitter;
+            scored.add(new Scored(c, score));
+        }
+        scored.sort(Comparator.comparingDouble(Scored::score).reversed().thenComparingLong(s -> s.c().id()));
+
+        var picked = new ArrayList<Candidate>();
+        var perCountry = new HashMap<String, Integer>();
+        for (Scored s : scored) {
+            String cc = s.c().country() == null ? "?" : s.c().country();
+            if (perCountry.merge(cc, 1, Integer::sum) > 2) continue;   // gems from all over
+            picked.add(s.c());
+            if (picked.size() == size) break;
+        }
+        var summaries = catalog.byIds(picked.stream().map(Candidate::id).toList());
+        return new Gems(!person.likedFeel().isEmpty() || !person.genres().isEmpty(), picked.stream()
+                .filter(c -> summaries.containsKey(c.id()))
+                .map(c -> new Gem(summaries.get(c.id()), Emotions.traits(c.scores(), 3), c.verified(), because(c, person.enjoyed())))
+                .toList());
+    }
+
+    /** Titles that feel like the one the person most recently enjoyed; empty when there is none. */
+    public record FeelsLike(TitleSummary basedOn, List<SimilarItem> items) {}
+
+    public java.util.Optional<FeelsLike> feelsLike(AuthUser user, int size) {
+        Preferences prefs = accounts.preferences(user.id());
+        if (!prefs.personalisationEnabled()) return java.util.Optional.empty();
+        var enjoyed = repo.felt(user.id(), true);
+        if (enjoyed.isEmpty()) return java.util.Optional.empty();
+        var latest = enjoyed.getFirst();
+        var skip = new HashSet<>(repo.excludedFor(user.id()));
+        skip.addAll(repo.savedBy(user.id()));
+        var items = similar(latest.id(), latest.scores(), Math.min(24, size + skip.size())).stream()
+                .filter(i -> catalog.internalId(i.title().id()).map(id -> !skip.contains(id)).orElse(false))
+                .limit(size).toList();
+        var basedOn = catalog.byIds(List.of(latest.id())).get(latest.id());
+        return items.isEmpty() || basedOn == null ? java.util.Optional.empty() : java.util.Optional.of(new FeelsLike(basedOn, items));
     }
 
     // ---------------------------------------------------------------- similar feeling

@@ -22,8 +22,10 @@ services:
     environment:
       OLLAMA_URL: http://host.docker.internal:11434
       VIBEAI_MODEL: ${VIBEAI_MODEL:-qwen2.5:3b-instruct}
+      VIBEAI_WHISPER_MODEL: ${VIBEAI_WHISPER_MODEL:-base}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:8000:8000"]
+    volumes: [whisper-models:/models]   # Whisper.cpp model, downloaded on first use
 
   backend:
     build: ./backend
@@ -45,4 +47,5 @@ services:
     depends_on: [backend]
 
 volumes:
+  whisper-models:
   dbdata:

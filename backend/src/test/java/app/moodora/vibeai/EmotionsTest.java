@@ -39,7 +39,7 @@ class EmotionsTest {
     }
 
     private static Candidate titled(String ending, Map<String, Integer> scores) {
-        return new Candidate(1, "movie", "KR", "ko", 50, null, List.of(), scores, "manual", true, ending, null);
+        return new Candidate(1, "movie", "KR", "ko", 50, null, List.of(), scores, "manual", true, ending, null, null, 0.5);
     }
 
     @Test
@@ -56,9 +56,24 @@ class EmotionsTest {
     void templateExplanationsUseOnlyTheFeel() {
         var m = new VibeAiClient.Interpretation("lonely", "hopeful", "movie", List.of(), List.of(), List.of(), "low", "happy",
                 List.of("depressing"), false, null, "llm");
-        var k = new VibeAiRepository.Constraints(List.of(), List.of(), List.of(), List.of(), List.of(), java.util.Set.of());
+        var k = new VibeAiRepository.Constraints(List.of(), List.of(), List.of(), List.of(), List.of(), java.util.Set.of(), null, false);
         var c = titled(null, Map.of("warmth", 8, "romance", 9, "hopefulness", 7, "heaviness", 2));
         assertThat(Recommender.templateExplanation(c, m, k))
                 .isEqualTo("Romantic, warm and hopeful — suits wanting to feel hopeful, without weighing you down.");
+    }
+
+    @Test
+    void enjoyedTitlesShapeRankingAndAreCredited() {
+        var liked = List.of(new VibeAiRepository.Felt(1, "Liked A", Map.of("warmth", 9, "humour", 8, "heaviness", 1)),
+                new VibeAiRepository.Felt(2, "Liked B", Map.of("warmth", 8, "humour", 9, "heaviness", 2)));
+        var centroid = Recommender.centroid(liked);
+        assertThat(Recommender.alike(Map.of("warmth", 9, "humour", 9, "heaviness", 1), centroid))
+                .isGreaterThan(Recommender.alike(Map.of("warmth", 2, "humour", 1, "heaviness", 9), centroid));
+        var close = new Candidate(3, "movie", "FR", "fr", 50, "x", List.of(),
+                Map.of("warmth", 9, "humour", 8, "heaviness", 1), "ai", false, null, null, 100, 0.4);
+        assertThat(Recommender.because(close, liked)).isEqualTo("Liked A");
+        var far = new Candidate(4, "movie", "FR", "fr", 50, "x", List.of(),
+                Map.of("warmth", 1, "humour", 2, "heaviness", 9), "ai", false, null, null, 100, 0.4);
+        assertThat(Recommender.because(far, liked)).isNull();
     }
 }

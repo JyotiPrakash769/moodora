@@ -139,6 +139,90 @@ class VibeAiApiTest {
     }
 
     @Test
+    void voiceBecomesTextAndUnusableAudioIsExplained() throws Exception {
+        byte[] wav = new byte[4_000];
+        when(ai.transcribe(any())).thenReturn(new VibeAiClient.Transcript("something hopeful", "whisper-base"));
+        mvc.perform(post("/api/v1/ai/transcribe").contentType("audio/wav").content(wav))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.text").value("something hopeful"));
+
+        when(ai.transcribe(any())).thenThrow(new VibeAiClient.UnusableAudio("I couldn't hear anything"));
+        mvc.perform(post("/api/v1/ai/transcribe").contentType("audio/wav").content(wav))
+                .andExpect(status().isUnprocessableContent()).andExpect(jsonPath("$.detail").value("I couldn't hear anything"));
+
+        mvc.perform(post("/api/v1/ai/transcribe").contentType("audio/wav").content(new byte[2_000_001]))
+                .andExpect(status().isContentTooLarge());
+        mvc.perform(post("/api/v1/ai/transcribe").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnsupportedMediaType());
+    }
+
+    private List<Long> internalIds(String body, String path) {
+        List<String> ids = JsonPath.read(body, path);
+        return ids.stream().map(id -> jdbc.sql("SELECT id FROM titles WHERE public_id = CAST(:p AS uuid)").param("p", id)
+                .query(Long.class).single()).toList();
+    }
+
+    @Test
+    void timeAwarePicksFitTheTimeAvailable() throws Exception {
+        var m = wants("amused", "movie", List.of("comedy"), List.of(), "any", List.of());
+        when(ai.interpret(anyString())).thenReturn(new Interpretation(null, m.desiredMood(), "movie", m.genres(), List.of(), List.of(),
+                null, "any", List.of(), false, null, "llm", 90, false));
+        String body = recommend(null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.note").value(org.hamcrest.Matchers.containsString("90 minutes")))
+                .andReturn().getResponse().getContentAsString();
+        var ids = internalIds(body, "$.items[*].title.id");
+        assertThat(ids).isNotEmpty();
+        List<Integer> runtimes = jdbc.sql("SELECT COALESCE(runtime_minutes, episode_minutes, 0) FROM titles WHERE id = ANY(CAST(:ids AS BIGINT[]))")
+                .param("ids", ids.toArray(Long[]::new)).query(Integer.class).list();
+        assertThat(runtimes).allSatisfy(r -> assertThat(r).isLessThanOrEqualTo(100));
+    }
+
+    @Test
+    void hiddenGemsAreLesserKnownWithinTheirSource() throws Exception {
+        var m = wants("hopeful", "any", List.of(), List.of(), "any", List.of());
+        when(ai.interpret(anyString())).thenReturn(new Interpretation(null, "hopeful", "any", List.of(), List.of(), List.of(),
+                null, "any", List.of(), false, null, "llm", null, true));
+        String body = recommend(null).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        var ids = internalIds(body, "$.items[*].title.id");
+        assertThat(ids).isNotEmpty();
+        List<Double> pct = jdbc.sql("SELECT pct FROM title_popularity WHERE id = ANY(CAST(:ids AS BIGINT[]))")
+                .param("ids", ids.toArray(Long[]::new)).query(Double.class).list();
+        assertThat(pct).allSatisfy(p -> assertThat(p).isBetween(0.08, 0.6));
+
+        String gems = mvc.perform(get("/api/v1/ai/hidden-gems?size=10")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalised").value(false))
+                .andExpect(jsonPath("$.items.length()").value(10)).andReturn().getResponse().getContentAsString();
+        List<String> countries = JsonPath.read(gems, "$.items[*].title.country");
+        assertThat(countries.stream().collect(java.util.stream.Collectors.groupingBy(c -> String.valueOf(c), java.util.stream.Collectors.counting())).values())
+                .allSatisfy(n -> assertThat(n).isLessThanOrEqualTo(2));
+        assertThat(jdbc.sql("SELECT pct FROM title_popularity WHERE id = ANY(CAST(:ids AS BIGINT[]))")
+                .param("ids", internalIds(gems, "$.items[*].title.id").toArray(Long[]::new)).query(Double.class).list())
+                .allSatisfy(p -> assertThat(p).isBetween(0.08, 0.6));
+    }
+
+    @Test
+    void feelsLikeFollowsWhatThePersonEnjoyed() throws Exception {
+        String token = register("test_feels");
+        mvc.perform(get("/api/v1/ai/feels-like").header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/ai/feels-like")).andExpect(status().isUnauthorized());
+
+        String coco = jdbc.sql("SELECT public_id::text FROM titles WHERE id = 6").query(String.class).single();
+        mvc.perform(as(token, post("/api/v1/ai/feedback")).content("{\"titleId\":\"" + coco + "\",\"signal\":\"like\"}"))
+                .andExpect(status().isNoContent());
+        String body = mvc.perform(get("/api/v1/ai/feels-like?size=6").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.basedOn.title").value("Coco"))
+                .andReturn().getResponse().getContentAsString();
+        List<String> ids = JsonPath.read(body, "$.items[*].title.id");
+        assertThat(ids).isNotEmpty().doesNotContain(coco);
+
+        // With personalisation off, nothing is drawn from that history.
+        mvc.perform(as(token, put("/api/v1/users/me/preferences")).content("""
+                {"personalisationEnabled":false,"saveMoodHistory":false,"preferredLanguages":[],"favouriteCountries":[],
+                 "favouriteGenres":[],"endingPreference":null,"region":null,"reducedMotion":false}"""))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/v1/ai/feels-like").header("Authorization", "Bearer " + token)).andExpect(status().isNoContent());
+    }
+
+    @Test
     void offlineServiceIs503() throws Exception {
         when(ai.interpret(anyString())).thenThrow(new ResourceAccessException("connection refused"));
         recommend(null).andExpect(status().isServiceUnavailable());

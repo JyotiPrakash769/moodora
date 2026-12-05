@@ -1,4 +1,5 @@
 """Making the small model's answers usable, and combining them with the rule-based reading."""
+import re
 from .schema import MoodInterpretation
 
 LISTS = ("genres", "countries", "languages", "avoid")
@@ -70,11 +71,12 @@ def ground(model: MoodInterpretation, text: str) -> MoodInterpretation:
     """Drops hard constraints the person never mentioned (small models like to add a country or a format)."""
     t = text.lower()
     genres = [g for g in model.genres if g.lower()[:5] in t]
+    formats = re.sub(r"\bshow (?:me|us)\b", " ", t)   # "show me something" asks for anything, not a TV show
     return model.model_copy(update={
         "countries": [c for c in model.countries if _grounded(c, COUNTRY_WORDS, t)],
         "languages": [l for l in model.languages if _grounded(l, LANGUAGE_WORDS, t)],
         "content_type": model.content_type if model.content_type == "any"
-        or any(w in t for w in FORMAT_WORDS.get(model.content_type, [])) else "any",
+        or any(w in formats for w in FORMAT_WORDS.get(model.content_type, [])) else "any",
         # Genres are a soft signal, but an invented one still skews results: keep those the text supports.
         "genres": genres,
     })
@@ -97,6 +99,9 @@ def combine(model: MoodInterpretation, rules: MoodInterpretation, text: str = ""
         "ending": model.ending if model.ending != "any" else rules.ending,
         # Words like "light-hearted" are explicit; the small model tends to call everything high intensity.
         "intensity": rules.intensity or model.intensity,
+        # Explicit words only: the model must not invent a time limit or a hidden-gems wish.
+        "max_minutes": rules.max_minutes,
+        "hidden_gems": rules.hidden_gems,
     })
     # Asked to avoid something depressing, a tragic ending can't be what they want.
     if "depressing" in merged.avoid and merged.ending == "tragic":

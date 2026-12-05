@@ -1,5 +1,6 @@
 package app.moodora.android.data
 
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -39,11 +40,22 @@ interface MoodoraApi {
     @POST("api/v1/ai/recommend")
     suspend fun recommend(@Body body: RecommendRequest): RecommendResult
 
+    /** Body: a 16 kHz mono WAV recording (audio/wav), never stored by the server. */
+    @POST("api/v1/ai/transcribe")
+    suspend fun transcribe(@Body wav: RequestBody): TranscribeResponse
+
     @POST("api/v1/ai/explain")
     suspend fun explain(@Body body: ExplainRequest): ExplainResponse
 
     @POST("api/v1/ai/feedback")
     suspend fun feedback(@Body body: FeedbackRequest)
+
+    @GET("api/v1/ai/hidden-gems")
+    suspend fun hiddenGems(@Query("size") size: Int = 20): Gems
+
+    /** 204 when there's nothing recent to go on. */
+    @GET("api/v1/ai/feels-like")
+    suspend fun feelsLike(@Query("size") size: Int = 20): retrofit2.Response<FeelsLike>
 
     @GET("api/v1/ai/similar/{id}")
     suspend fun similar(@Path("id") id: String, @Query("size") size: Int = 12): SimilarResponse

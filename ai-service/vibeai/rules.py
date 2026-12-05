@@ -44,6 +44,31 @@ def _match(text: str, table: dict[str, list[str]]) -> list[str]:
     return [k for k, words in table.items() if any(w in text for w in words)]
 
 
+_NUMBER_WORDS = {"one": 1, "an": 1, "a": 1, "two": 2, "three": 3, "half an": 0.5, "an hour and a half": 1.5}
+_HIDDEN = re.compile(r"hidden gem|underrated|under-?the-?radar|lesser[- ]known|little[- ]known|not (?:too )?(?:mainstream|popular)"
+                     r"|nobody(?:'s| has) (?:seen|heard)|something obscure|off the beaten")
+
+
+def max_minutes(text: str) -> int | None:
+    """The time someone has, from explicit phrases only: "90 minutes", "under 2 hours", "an hour and a half"."""
+    t = text.lower()
+    if re.search(r"an hour and a half|1\.5 ?h(?:ou)?rs?", t):
+        return 90
+    if re.search(r"half an hour", t):
+        return 30
+    m = re.search(r"(\d{2,3}) ?(?:min(?:ute)?s?|m)\b", t)
+    if m:
+        return max(10, min(600, int(m.group(1))))
+    m = re.search(r"\b(\d(?:\.\d)?|one|two|three|an|a) ?(?:hours?|hrs?|h)\b", t)
+    if m and re.search(r"\b(have|got|only|under|less than|within|max|at most|spare|fit|before)\b", t):
+        v = m.group(1)
+        hours = float(v) if v[0].isdigit() else _NUMBER_WORDS[v]
+        return int(hours * 60)
+    if re.search(r"\b(something short|quick watch|short film|short one|not too long|nothing long)\b", t):
+        return 100
+    return None
+
+
 def interpret(raw: str) -> MoodInterpretation:
     text = " " + re.sub(r"\s+", " ", raw.lower()) + " "
     avoid = _match(text, AVOID)
@@ -61,7 +86,7 @@ def interpret(raw: str) -> MoodInterpretation:
         content_type = "movie"
     elif re.search(r"\b(k-?drama|c-?drama|drama series)\b", positive):
         content_type = "drama"
-    elif re.search(r"\b(series|show)\b", positive):
+    elif re.search(r"\b(series|tv|shows?)\b(?! (?:me|us)\b)", positive):
         content_type = "series"
     elif "anime" in positive:
         content_type = "anime"
@@ -75,7 +100,7 @@ def interpret(raw: str) -> MoodInterpretation:
         ending = "happy"
 
     intensity = None
-    if re.search(r"light-?hearted|light|easy watch|easygoing|chill|cosy|cozy|gentle|nothing heavy", positive):
+    if re.search(r"light-?hearted|\blight\b|easy watch|easygoing|chill|cosy|cozy|gentle|nothing heavy", positive):
         intensity = "low"
     elif desired and desired[0] in ("devastated", "thrilled"):
         intensity = "high"
@@ -91,6 +116,8 @@ def interpret(raw: str) -> MoodInterpretation:
         intensity=intensity,
         ending=ending,
         avoid=avoid,
+        max_minutes=max_minutes(raw),
+        hidden_gems=bool(_HIDDEN.search(text)),
         engine="rules",
     )
     if not (result.desired_mood or result.genres or result.current_mood):

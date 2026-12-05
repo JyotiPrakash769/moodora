@@ -22,6 +22,10 @@ class MoodInterpretation(BaseModel):
     ending: Ending = "any"
     avoid: list[str] = []
     spoilers: bool = False
+    # Time-aware picks: the longest film (or episode) that fits, from explicit words like "I have 90 minutes".
+    max_minutes: int | None = Field(default=None, ge=10, le=600)
+    # "hidden gems", "underrated", "lesser-known": prefer titles fewer people have found.
+    hidden_gems: bool = False
     clarification: str | None = Field(
         default=None, description="One short question, only when the request is too vague to act on."
     )

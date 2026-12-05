@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.moodora.android.data.AccountRepository
 import app.moodora.android.data.CatalogRepository
+import app.moodora.android.data.FeelsLike
 import app.moodora.android.data.ForYou
+import app.moodora.android.data.Gems
 import app.moodora.android.data.TokenStore
 import app.moodora.android.data.Facets
 import app.moodora.android.data.MoodInterpretation
@@ -57,16 +59,29 @@ class HomeViewModel(private val repo: CatalogRepository, private val account: Ac
     private val _forYou = MutableStateFlow<ForYou?>(null)
     val forYou = _forYou.asStateFlow()
 
+    /** "Because you enjoyed X"; null when signed out or there's nothing recent to go on. */
+    private val _feelsLike = MutableStateFlow<FeelsLike?>(null)
+    val feelsLike = _feelsLike.asStateFlow()
+
+    /** Lesser-known titles, shaped by taste when signed in. */
+    private val _gems = MutableStateFlow<Gems?>(null)
+    val gems = _gems.asStateFlow()
+
     init {
         load()
         viewModelScope.launch {
             account.tokens.state.filterIsInstance<TokenStore.State.Known>().map { it.token }.distinctUntilChanged()
-                .collect { token -> _forYou.value = null; if (token != null) refreshForYou() }
+                .collect { token ->
+                    _forYou.value = null; _feelsLike.value = null
+                    refreshForYou()
+                }
         }
     }
 
     fun refreshForYou() = viewModelScope.launch {
+        launch { repo.hiddenGems().onSuccess { g -> _gems.value = g.takeIf { it.items.isNotEmpty() } } }
         if (account.tokens.current() == null) return@launch
+        launch { repo.feelsLike().onSuccess { _feelsLike.value = it } }
         account.forYou().onSuccess { f -> _forYou.value = f.takeIf { it.personalised && it.items.isNotEmpty() } }
     }
 

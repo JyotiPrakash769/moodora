@@ -31,7 +31,7 @@ function Signed({ titleId, token }: { titleId: string; token: string }) {
     mutationFn: (fn: () => Promise<TitleState>) => fn(),
     onSuccess: (s) => {
       qc.setQueryData(key, s)
-      for (const k of ['watchlist', 'forYou', 'watched']) qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['watchlist', 'forYou', 'watched', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
     },
   })
   const s = state.data

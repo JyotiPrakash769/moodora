@@ -29,12 +29,16 @@ The website and Android app use exactly these contracts (`web/src/api.ts`, `andr
   "ending": "happy",
   "avoid": ["depressing"],
   "spoilers": false,
+  "max_minutes": 90,
+  "hidden_gems": false,
   "clarification": null,
   "engine": "llm"
 }
 ```
 
 `engine` says whether the local model or the rule-based fallback produced the interpretation.
+`max_minutes` (the time someone said they have) and `hidden_gems` ("underrated", "lesser-known") come only from
+explicit words in the request, never from the model's guesswork.
 
 ### VibeAI recommendations
 
@@ -43,12 +47,15 @@ kept in mood history only when `saveMoodHistory` is on. See [emotional-taxonomy.
 
 | Method | Path | Notes |
 |---|---|---|
-| POST | `/ai/recommend` | `{ text (≤ 2000), size? (≤ 24, default 12) }` → `{ sessionId, interpretation, items, personalised, semantic, note, want }`. Each item: `{ title, explanation, explanationSource ("template" \| "ai"), feel, feelVerified, saved }`. If the interpretation asks a `clarification`, `items` is empty. 503 if VibeAI is offline |
+| POST | `/ai/recommend` | `{ text (≤ 2000), size? (≤ 24, default 12) }` → `{ sessionId, interpretation, items, personalised, semantic, note, want }`. Each item: `{ title, explanation, explanationSource ("template" \| "ai"), feel, feelVerified, saved, because }`; `because` names a title the person enjoyed that feels much like this one, or is null. If the interpretation asks a `clarification`, `items` is empty. 503 if VibeAI is offline |
 | POST | `/ai/explain` | `{ want, titleIds (≤ 8) }` → `{ explanations: { titleId: text } }`. Model-written, spoiler-checked notes for up to four titles that have a synopsis. Pass `want` from the recommend response. Takes 10–20 s; an empty map means keep the instant notes. Never an error |
 | POST | `/ai/feedback` | `{ titleId, signal (like \| dislike \| not_my_mood \| saved \| watched \| skip), sessionId?, undo? }` → 204. Signed out, it is acknowledged and dropped. `like`, `dislike` and `not_my_mood` shape later results while personalisation is on |
 | GET | `/ai/similar/{titleId}?size` | `{ items: [{ title, sharedFeel }] }`: titles with a similar emotional profile and synopsis, with the traits they share |
 | GET | `/ai/history` | Signed in. Stored mood requests: `[{ id, text, createdAt, results }]` |
 | DELETE | `/ai/history/{id}` | Signed in. Forgets one request. 204 |
+| POST | `/ai/transcribe` | Voice input. Body: a WAV recording (`Content-Type: audio/wav`), 16-bit PCM, 8–48 kHz, up to 30 s and 2 MB → `{ text }`. Send the text to `/ai/recommend` as usual. 422 with a readable `detail` for silence, no words or a bad file; 413 if too large; 503 if speech recognition is offline. The audio is never stored or logged |
+| GET | `/ai/hidden-gems?size` | `{ personalised, items: [{ title, feel, feelVerified, because }] }`: lesser-known titles (by popularity within their own source), shaped by taste when signed in. Varies a little each day |
+| GET | `/ai/feels-like?size` | Signed in. `{ basedOn, items: [{ title, sharedFeel }] }`: titles that feel like the one the person most recently liked, saved or rated 8+. 204 when there is nothing to go on or personalisation is off |
 
 `semantic` is false when embeddings were unavailable and ranking used profiles and genres only. `note` explains
 any loosened filter ("Nothing from there matched yet, so these come from elsewhere.").

@@ -6,6 +6,9 @@ import app.moodora.android.data.AccountRepository
 import app.moodora.android.data.CatalogRepository
 import app.moodora.android.data.MoodHistoryEntry
 import app.moodora.android.data.RecommendResult
+import app.moodora.android.data.friendlyMessage
+import app.moodora.android.voice.VoiceRecorder
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -22,9 +25,14 @@ data class MoodState(
     val liked: Set<String> = emptySet(),
     val history: List<MoodHistoryEntry> = emptyList(),
     val error: Boolean = false,
+    val voice: Voice = Voice.Idle,
+    /** Why the last recording couldn't be used, in words to show. */
+    val voiceError: String? = null,
 ) {
     val clarifying get() = result?.interpretation?.clarification != null
 }
+
+enum class Voice { Idle, Recording, Transcribing }
 
 class MoodViewModel(private val repo: CatalogRepository, private val account: AccountRepository) : ViewModel() {
     private val _state = MutableStateFlow(MoodState())
@@ -80,6 +88,39 @@ class MoodViewModel(private val repo: CatalogRepository, private val account: Ac
             }
         }
     }
+
+    val recorder = VoiceRecorder()
+    private var recording: Job? = null
+
+    /** Records until [stopVoice] (or 30 s), turns the speech into text on the server, then searches with it. */
+    fun startVoice() {
+        if (recording != null || _state.value.thinking) return
+        _state.update { it.copy(voice = Voice.Recording, voiceError = null) }
+        recording = viewModelScope.launch {
+            val started = System.currentTimeMillis()
+            val wav = runCatching { recorder.record() }.getOrElse {
+                _state.update { it.copy(voice = Voice.Idle, voiceError = "The microphone isn’t available.") }
+                recording = null
+                return@launch
+            }
+            recording = null
+            if (System.currentTimeMillis() - started < 600) {
+                _state.update { it.copy(voice = Voice.Idle, voiceError = "Hold on a little longer, then tap stop.") }
+                return@launch
+            }
+            _state.update { it.copy(voice = Voice.Transcribing) }
+            repo.transcribe(wav).fold(
+                onSuccess = { text -> _state.update { it.copy(voice = Voice.Idle, text = text) }; submit(text) },
+                onFailure = { e -> _state.update { it.copy(voice = Voice.Idle, voiceError = e.friendlyMessage()) } },
+            )
+        }
+    }
+
+    fun stopVoice() = recorder.stop()
+
+    fun voiceDenied() = _state.update { it.copy(voiceError = "Microphone access is off. You can type instead.") }
+
+    override fun onCleared() { recorder.stop() }
 
     fun startOver() = _state.update { MoodState(history = it.history) }
 

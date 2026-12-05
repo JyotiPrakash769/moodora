@@ -43,7 +43,20 @@ public class VibeAiClient {
             List<String> avoid,
             boolean spoilers,
             String clarification,
-            String engine) {
+            String engine,
+            /** Longest film or episode that fits the time someone said they have; null when they didn't say. */
+            @JsonProperty("max_minutes") Integer maxMinutes,
+            /** They asked for lesser-known titles. */
+            @JsonProperty("hidden_gems") Boolean hiddenGems) {
+        public Interpretation(String currentMood, String desiredMood, String contentType, List<String> genres,
+                              List<String> countries, List<String> languages, String intensity, String ending,
+                              List<String> avoid, boolean spoilers, String clarification, String engine) {
+            this(currentMood, desiredMood, contentType, genres, countries, languages, intensity, ending, avoid, spoilers,
+                    clarification, engine, null, false);
+        }
+
+        public boolean wantsHiddenGems() { return Boolean.TRUE.equals(hiddenGems); }
+
         public Interpretation {
             genres = genres == null ? List.of() : genres;
             countries = countries == null ? List.of() : countries;
@@ -87,6 +100,28 @@ public class VibeAiClient {
             log.debug("Profiling unavailable: {}", e.getMessage());
             return Optional.empty();
         }
+    }
+
+    public record Transcript(String text, String model) {}
+
+    /** Thrown with a message safe to show when the recording itself can't be used (silence, too long, not WAV). */
+    public static class UnusableAudio extends RuntimeException {
+        public UnusableAudio(String message) { super(message); }
+    }
+
+    /** Speech to text. The audio passes straight through: nothing is stored. Throws when the service is unreachable. */
+    public Transcript transcribe(byte[] wav) {
+        return ai.post().uri("/v1/transcribe").contentType(org.springframework.http.MediaType.parseMediaType("audio/wav"))
+                .body(wav).retrieve()
+                .onStatus(s -> s.value() == 422 || s.value() == 413, (req, res) -> {
+                    throw new UnusableAudio(detail(new String(res.getBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+                })
+                .body(Transcript.class);
+    }
+
+    private static String detail(String json) {
+        var m = java.util.regex.Pattern.compile("\"detail\"\\s*:\\s*\"([^\"]{1,200})\"").matcher(json);
+        return m.find() ? m.group(1) : "That recording couldn't be used";
     }
 
     public Map<String, String> explain(String want, List<TitleFacts> items) {

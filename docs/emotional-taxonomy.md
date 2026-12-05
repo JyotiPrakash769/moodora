@@ -67,12 +67,36 @@ loosened, then country and language, and the response's `note` says so. Candidat
 | Semantic similarity of the request to the title (embeddings) | 0.25 |
 | Requested genres | 0.25 |
 | Ending fit | 0.12 |
-| Personal taste (signed-in, personalisation on) | 0.08 |
-| Popularity | 0.07 |
+| Feels like what the person enjoyed (signed in, 2+ enjoyed titles) | 0.12 |
+| Fits the time available (when they said how long they have) | 0.10 |
+| Personal taste: languages, countries, genres | 0.08 |
+| Popularity within its source (reversed for hidden gems) | 0.07 |
 
 A known tragic ending is excluded when a happy one was asked for, and the reverse. Unless a country
 was named, at most three titles come from one country. Signed-in users never see titles they
 watched, rated, disliked or marked "not my mood".
+
+### Personalisation
+
+While personalisation is on, VibeAI averages the profiles of titles the person enjoyed (liked in Mood AI,
+saved, or rated 8 or more) and of titles they turned down ("dislike", "not my mood"). Picks that feel like the
+first rise; picks that feel very like the second sink. When a pick's profile is within about one point per
+attribute of an enjoyed title, the card says "Because you enjoyed …". Switching personalisation off stops all of
+this at once, and clearing recommendation history removes the signals.
+
+### Time-aware picks
+
+"I have 90 minutes", "under 2 hours" or "something short" set `max_minutes`. Films that run more than ten minutes
+over are left out; series fit an episode at a time. Titles whose length is known to fit rank above those whose
+length is unknown.
+
+### Hidden gems
+
+Providers measure popularity on different scales, so a title is "lesser-known" relative to others from the same
+source: between the 8th and 60th percentile (the very bottom is often thin data). Sources with fewer than 200
+titles, such as the hand-curated seed, can't be compared within and never count as hidden gems. Asking for
+"underrated" or "hidden gems" applies this as a filter and favours the less-known end; the home row also prefers
+titles whose profile was written by the model or by hand over coarse rule-based ones.
 
 ## Explanations
 

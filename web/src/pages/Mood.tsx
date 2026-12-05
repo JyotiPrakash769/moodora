@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AnimatePresence, motion } from 'motion/react'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { useSpeech, useVoice, voiceSupported } from '../voice'
 import { api, type MoodInterpretation, type Recommendation, type RecommendResult, type Signal } from '../api'
 import { Orb, type OrbState } from '../components/Orb'
 import { Poster } from '../components/Poster'
@@ -26,6 +27,8 @@ function Understanding({ m }: { m: MoodInterpretation }) {
     m.intensity && `${m.intensity} intensity`,
     m.ending !== 'any' && `${m.ending} ending`,
     ...m.avoid.map((a) => `Avoid ${a}`),
+    m.max_minutes && `Up to ${m.max_minutes} min`,
+    m.hidden_gems && 'Hidden gems',
   ].filter(Boolean) as string[]
   return (
     <div className="flex flex-wrap justify-center gap-2">
@@ -53,7 +56,7 @@ function Pick({ r, note, index, sessionId, signedIn, onDismiss }: {
     onMutate: () => setSaved((s) => !s),
     onSuccess: () => {
       if (!saved) send('saved')
-      for (const k of ['watchlist', 'state', 'forYou']) qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['watchlist', 'state', 'forYou', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
     },
     onError: () => setSaved((s) => !s),
   })
@@ -82,6 +85,7 @@ function Pick({ r, note, index, sessionId, signedIn, onDismiss }: {
             {note ?? r.explanation}
           </motion.p>
         </AnimatePresence>
+        {r.because && <p className="text-xs text-lavender">Because you enjoyed {r.because}</p>}
         {r.feel.length > 0 && (
           <p className="text-xs text-silver" title={r.feelVerified ? 'Verified emotional profile'
             : 'VibeAI’s interpretation of the title’s feel, not a verified fact'}>
@@ -114,6 +118,7 @@ function Pick({ r, note, index, sessionId, signedIn, onDismiss }: {
 function Results({ result, signedIn }: { result: RecommendResult; signedIn: boolean }) {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const shown = result.items.filter((r) => !hidden.has(r.title.id))
+  const speech = useSpeech()
   // Model-written notes follow the results; the instant profile-based notes stay if the model is busy.
   const top = result.items.slice(0, 6).map((r) => r.title.id)
   const notes = useQuery({
@@ -125,6 +130,16 @@ function Results({ result, signedIn }: { result: RecommendResult; signedIn: bool
   return (
     <section className="mx-auto mt-12 max-w-3xl space-y-5">
       {result.note && <p className="text-center text-silver">{result.note}</p>}
+      {speech.supported && shown.length > 0 && (
+        <div className="flex justify-center">
+          <button onClick={() => speech.speaking ? speech.stop() : speech.speak(shown.slice(0, 3).map((r) =>
+            `${r.title.title}. ${notes.data?.explanations[r.title.id] ?? r.explanation}`))}
+            aria-pressed={speech.speaking}
+            className="rounded-full border border-white/10 px-4 py-1.5 text-sm text-silver transition hover:text-ivory active:scale-95">
+            {speech.speaking ? '■ Stop reading' : '🔊 Read the top picks aloud'}
+          </button>
+        </div>
+      )}
       <ul className="space-y-4">
         <AnimatePresence initial={false}>
           {shown.map((r, i) => (
@@ -161,8 +176,13 @@ export function Mood() {
   const r = recommend.data
   const m = r?.interpretation
   const clarifying = !!m?.clarification
+  const canSpeak = voiceSupported()
+  const submitLatest = useRef<(t: string) => void>(() => undefined)
+  const heard = useCallback((t: string) => { setText(t); submitLatest.current(t) }, [])
+  const voice = useVoice(api.transcribe, heard)
 
-  const state: OrbState = recommend.isPending ? 'processing' : r ? 'responding' : text ? 'listening' : 'idle'
+  const state: OrbState = recommend.isPending || voice.state === 'transcribing' ? 'processing'
+    : voice.state === 'recording' || (!r && text) ? 'listening' : r ? 'responding' : 'idle'
   const submit = (value = text) => {
     const v = value.trim()
     if (!v || recommend.isPending) return
@@ -171,6 +191,7 @@ export function Mood() {
     recommend.mutate(full)
     if (clarifying) setText('')
   }
+  submitLatest.current = submit // the transcript arrives later; submit with the state as it is then
 
   return (
     <div className="-mx-6 -mt-8 min-h-[80dvh] bg-[radial-gradient(60%_50%_at_50%_20%,#7662c922,transparent)] px-6 pb-10 pt-10">
@@ -200,6 +221,25 @@ export function Mood() {
               aria-label={clarifying ? 'Your answer' : 'Describe your mood'}
               placeholder={clarifying ? 'Your answer…' : 'I’m lonely and want something hopeful…'}
               className="min-w-0 flex-1 bg-transparent text-ivory placeholder:text-silver/60 focus:outline-none" />
+            {canSpeak && (
+              <button type="button" disabled={recommend.isPending || voice.state === 'transcribing'}
+                onClick={() => (voice.state === 'recording' ? voice.stop() : voice.start())}
+                aria-label={voice.state === 'recording' ? 'Stop recording' : 'Speak instead'}
+                aria-pressed={voice.state === 'recording'}
+                style={voice.state === 'recording' ? { boxShadow: `0 0 0 ${4 + voice.level * 10}px #b9a7ff33` } : undefined}
+                className={`grid size-10 shrink-0 place-items-center rounded-full transition-[box-shadow,background-color] duration-100
+                  disabled:opacity-40 ${voice.state === 'recording' ? 'bg-lavender text-obsidian' : 'text-silver hover:bg-white/5 hover:text-ivory'}`}>
+                {voice.state === 'recording' ? (
+                  <span className="size-3 rounded-sm bg-obsidian" />
+                ) : voice.state === 'transcribing' ? (
+                  <span className="size-4 animate-spin rounded-full border-2 border-silver border-t-transparent" />
+                ) : (
+                  <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+                    <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+                  </svg>
+                )}
+              </button>
+            )}
             <button disabled={!text.trim() || recommend.isPending}
               className="rounded-full bg-ivory px-5 py-2.5 text-sm font-semibold text-obsidian transition
                          enabled:hover:scale-[1.03] disabled:opacity-40">
@@ -207,6 +247,12 @@ export function Mood() {
             </button>
           </div>
         </form>
+        {(voice.state !== 'idle' || voice.error) && (
+          <p role="status" className="-mt-5 text-sm text-silver">
+            {voice.state === 'recording' ? `Listening… tap ■ when you’re done. Your voice becomes text on MOODORA’s server and is never stored.`
+              : voice.state === 'transcribing' ? 'Turning that into words…' : voice.error}
+          </p>
+        )}
 
         {!r && !recommend.isPending && (
           <div className="space-y-5">

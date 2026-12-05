@@ -40,6 +40,8 @@ import app.moodora.android.ui.theme.Silver
 fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> Unit, onMood: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     val forYou by vm.forYou.collectAsStateWithLifecycle()
+    val feelsLike by vm.feelsLike.collectAsStateWithLifecycle()
+    val gems by vm.gems.collectAsStateWithLifecycle()
     // Preferences or saves may have changed on another screen or device.
     androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshForYou() }
     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(28.dp),
@@ -71,7 +73,17 @@ fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> 
                     val because = f.because.take(3).joinToString()
                     item(key = "for-you") { TitleRow(if (because.isEmpty()) "For you" else "For you · $because", f.items, onOpen) }
                 }
-                s.data.forEach { row -> item(key = row.heading) { TitleRow(row.heading, row.items, onOpen) } }
+                feelsLike?.let { f ->
+                    item(key = "feels-like") { TitleRow("Because you enjoyed ${f.basedOn.title}", f.items.map { it.title }, onOpen) }
+                }
+                s.data.forEachIndexed { i, row ->
+                    item(key = row.heading) { TitleRow(row.heading, row.items, onOpen) }
+                    if (i == 0) gems?.let { g ->
+                        item(key = "hidden-gems") {
+                            TitleRow(if (g.personalised) "Hidden gems for you" else "Hidden gems", g.items.map { it.title }, onOpen)
+                        }
+                    }
+                }
             }
         }
         item { Spacer(Modifier.fillMaxWidth().height(120.dp)) }
