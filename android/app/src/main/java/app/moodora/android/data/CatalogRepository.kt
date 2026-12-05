@@ -22,4 +22,13 @@ class CatalogRepository(private val api: MoodoraApi) {
     suspend fun title(id: String) = runCatching { api.title(id) }
     suspend fun facets() = runCatching { api.facets() }
     suspend fun interpret(text: String) = runCatching { api.interpret(MoodRequest(text)) }
+
+    // VibeAI. The token interceptor signs these in when there is a session; they work signed out too.
+    suspend fun recommend(text: String) = runCatching { api.recommend(RecommendRequest(text)) }
+    suspend fun explain(want: String, ids: List<String>) = runCatching { api.explain(ExplainRequest(want, ids)).explanations }
+    suspend fun feedback(titleId: String, signal: String, sessionId: String?, undo: Boolean = false) =
+        runCatching { api.feedback(FeedbackRequest(titleId, signal, sessionId, undo)) }
+    suspend fun similar(id: String) = runCatching { api.similar(id, 16).items }
+    suspend fun moodHistory() = runCatching { api.moodHistory() }
+    suspend fun forgetMood(id: String) = runCatching { api.forgetMood(id) }
 }

@@ -32,6 +32,11 @@ moodora:
     enabled: ${MOODORA_RATE_LIMIT:true}
     auth-per-minute: 10
     ai-per-minute: 20
+  enrich:
+    # New titles get a rule-based emotional profile at startup; costs nothing once all have one.
+    rules-on-startup: true
+    # Background jobs, e.g. "embeddings,profiles:ai:limit=500". See EnrichRunner.
+    jobs: ${MOODORA_ENRICH_JOBS:}
   ingest:
     # Wikimedia requires a way to reach the operator, e.g. a project URL or a contact page.
     contact: ${MOODORA_CONTACT:}

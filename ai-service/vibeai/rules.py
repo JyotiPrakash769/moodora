@@ -53,7 +53,8 @@ def interpret(raw: str) -> MoodInterpretation:
         for phrase in AVOID[k]:
             positive = positive.replace(phrase, " ")
 
-    current = _match(positive, CURRENT)
+    # "a happy ending" describes the film, not the person.
+    current = _match(re.sub(r"(happy|sad) ending", " ", positive), CURRENT)
     desired = _match(positive, DESIRED)
     content_type = "any"
     if re.search(r"\b(movie|film)\b", positive):
@@ -74,7 +75,9 @@ def interpret(raw: str) -> MoodInterpretation:
         ending = "happy"
 
     intensity = None
-    if desired and desired[0] in ("devastated", "thrilled"):
+    if re.search(r"light-?hearted|light|easy watch|easygoing|chill|cosy|cozy|gentle|nothing heavy", positive):
+        intensity = "low"
+    elif desired and desired[0] in ("devastated", "thrilled"):
         intensity = "high"
     elif desired and desired[0] in ("comforted", "amused", "hopeful"):
         intensity = "low" if "depressing" in avoid else "moderate"

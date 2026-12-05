@@ -139,39 +139,11 @@ class ExploreViewModel(private val repo: CatalogRepository) : ViewModel() {
 class TitleViewModel(private val repo: CatalogRepository, private val id: String) : ViewModel() {
     private val _state = MutableStateFlow<Load<TitleDetail>>(Load.Loading)
     val state = _state.asStateFlow()
-    init { load() }
-    fun load() = viewModelScope.launch { _state.value = Load.Loading; _state.value = repo.title(id).toLoad() }
-}
-
-data class MoodState(
-    val text: String = "",
-    val thinking: Boolean = false,
-    val interpretation: MoodInterpretation? = null,
-    val candidates: List<TitleSummary> = emptyList(),
-    val error: Boolean = false,
-)
-
-class MoodViewModel(private val repo: CatalogRepository) : ViewModel() {
-    private val _state = MutableStateFlow(MoodState())
-    val state = _state.asStateFlow()
-
-    fun onText(t: String) = _state.update { it.copy(text = t) }
-
-    fun submit(text: String = _state.value.text) {
-        if (text.isBlank() || _state.value.thinking) return
-        _state.update { it.copy(text = text, thinking = true, error = false) }
-        viewModelScope.launch {
-            repo.interpret(text.trim()).fold(
-                onSuccess = { m ->
-                    val picks = if (m.clarification == null) {
-                        val type = m.contentType.takeIf { it in setOf("movie", "drama", "documentary", "anime") }
-                        repo.titles(TitleQuery(type = type, country = m.countries.firstOrNull(), genre = m.genres.firstOrNull()), size = 12)
-                            .getOrNull()?.items.orEmpty()
-                    } else emptyList()
-                    _state.update { it.copy(thinking = false, interpretation = m, candidates = picks) }
-                },
-                onFailure = { _state.update { it.copy(thinking = false, error = true) } },
-            )
-        }
+    private val _similar = MutableStateFlow<List<app.moodora.android.data.SimilarItem>>(emptyList())
+    val similar = _similar.asStateFlow()
+    init {
+        load()
+        viewModelScope.launch { repo.similar(id).onSuccess { _similar.value = it } }
     }
+    fun load() = viewModelScope.launch { _state.value = Load.Loading; _state.value = repo.title(id).toLoad() }
 }

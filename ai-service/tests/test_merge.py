@@ -1,0 +1,52 @@
+from vibeai.merge import combine, normalise
+from vibeai.rules import interpret as by_rules
+from vibeai.schema import MoodInterpretation
+
+
+def test_nulls_and_synonyms_become_valid():
+    raw = {"current_mood": "lonely", "desired_mood": "hopeful", "content_type": "film", "genres": ["romantic"],
+           "countries": None, "languages": None, "intensity": "medium", "ending": "positive", "avoid": None,
+           "spoilers": None, "clarification": "null"}
+    m = MoodInterpretation.model_validate({**normalise(raw), "engine": "llm"})
+    assert (m.content_type, m.intensity, m.ending, m.avoid, m.clarification) == ("movie", "moderate", "happy", [], None)
+
+
+def test_rules_fill_what_the_model_missed():
+    text = "I'm lonely and want a hopeful romantic movie, nothing depressing"
+    model = MoodInterpretation(current_mood="lonely", desired_mood="hopeful", content_type="movie",
+                               genres=["romantic"], ending="tragic", engine="llm")
+    m = combine(model, by_rules(text))
+    assert "depressing" in m.avoid
+    assert m.ending == "happy"
+    assert m.engine == "llm"
+
+
+def test_no_question_when_there_is_enough_to_go_on():
+    model = MoodInterpretation(desired_mood="thrilled", clarification="What country?", engine="llm")
+    assert combine(model, by_rules("something thrilling")).clarification is None
+
+
+def test_light_hearted_means_low_intensity_and_neutral_is_no_mood():
+    model = MoodInterpretation.model_validate({**normalise({"current_mood": "neutral", "intensity": "high",
+                                                            "genres": ["comedy"]}), "engine": "llm"})
+    m = combine(model, by_rules("A light-hearted Korean drama with a happy ending."))
+    assert m.intensity == "low"
+    assert m.current_mood is None
+
+
+def test_invented_constraints_are_dropped():
+    text = "I had a terrible day. I want something comforting."
+    model = MoodInterpretation(current_mood="sad", desired_mood="comfortable", content_type="movie",
+                               genres=["drama", "romance"], countries=["GB"], ending="happy", engine="llm")
+    m = combine(model, by_rules(text), text)
+    assert (m.countries, m.content_type, m.genres) == ([], "any", [])
+    assert m.desired_mood == "comfortable"
+
+
+def test_mentioned_constraints_stay():
+    text = "A light-hearted Korean drama, something romantic"
+    model = MoodInterpretation(content_type="drama", genres=["romance", "comedy"], countries=["KR"],
+                               languages=["ko"], engine="llm")
+    m = combine(model, by_rules(text), text)
+    assert m.countries == ["KR"] and m.languages == ["ko"] and m.content_type == "drama"
+    assert "romance" in m.genres and "comedy" not in m.genres

@@ -36,6 +36,24 @@ interface MoodoraApi {
     @POST("api/v1/ai/mood/interpret")
     suspend fun interpret(@Body body: MoodRequest): MoodInterpretation
 
+    @POST("api/v1/ai/recommend")
+    suspend fun recommend(@Body body: RecommendRequest): RecommendResult
+
+    @POST("api/v1/ai/explain")
+    suspend fun explain(@Body body: ExplainRequest): ExplainResponse
+
+    @POST("api/v1/ai/feedback")
+    suspend fun feedback(@Body body: FeedbackRequest)
+
+    @GET("api/v1/ai/similar/{id}")
+    suspend fun similar(@Path("id") id: String, @Query("size") size: Int = 12): SimilarResponse
+
+    @GET("api/v1/ai/history")
+    suspend fun moodHistory(): List<MoodHistoryEntry>
+
+    @DELETE("api/v1/ai/history/{id}")
+    suspend fun forgetMood(@Path("id") id: String)
+
     // ------------------------------------------------------------------ accounts
 
     @POST("api/v1/auth/register")

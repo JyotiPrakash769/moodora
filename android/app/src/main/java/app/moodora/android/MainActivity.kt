@@ -101,7 +101,7 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
         viewModelFactory {
             initializer { HomeViewModel(repo, account) }
             initializer { ExploreViewModel(repo) }
-            initializer { MoodViewModel(repo) }
+            initializer { MoodViewModel(repo, account) }
             initializer { LibraryViewModel(account) }
             initializer { ProfileViewModel(account, repo) }
         }
@@ -121,7 +121,7 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
                 HomeScreen(viewModel(factory = factory), homeList, open) { nav.navigate("mood") }
             }
             composable("explore") { ExploreScreen(viewModel(factory = factory), exploreGrid, open) }
-            composable("mood") { MoodScreen(viewModel(factory = factory), open) }
+            composable("mood") { MoodScreen(viewModel(factory = factory), open) { signIn(false) } }
             composable("watchlist") { WatchlistScreen(viewModel(factory = factory), open, signIn) }
             composable("profile") { ProfileScreen(viewModel(factory = factory), signIn) }
             composable("signin?create={create}") { backStack ->
@@ -136,7 +136,7 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
                 val vm: TitleViewModel = viewModel(key = "title-$id", factory = viewModelFactory { initializer { TitleViewModel(repo, id) } })
                 val library: TitleLibraryViewModel = viewModel(key = "library-$id",
                     factory = viewModelFactory { initializer { TitleLibraryViewModel(account, id) } })
-                TitleScreen(vm, library, onBack = { nav.popBackStack() }, onSignIn = { signIn(false) })
+                TitleScreen(vm, library, onBack = { nav.popBackStack() }, onSignIn = { signIn(false) }, onOpen = open)
             }
         }
 

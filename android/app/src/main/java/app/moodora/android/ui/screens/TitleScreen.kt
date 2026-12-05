@@ -1,5 +1,13 @@
 package app.moodora.android.ui.screens
 
+import app.moodora.android.ui.components.TitleRow
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -43,14 +51,24 @@ import app.moodora.android.ui.theme.Violet
 private val SHOWN = listOf("comfort", "romance", "hopefulness", "humour", "sadness", "suspense", "intensity", "inspiration")
 
 @Composable
-fun TitleScreen(vm: TitleViewModel, library: TitleLibraryViewModel, onBack: () -> Unit, onSignIn: () -> Unit) {
+fun TitleScreen(vm: TitleViewModel, library: TitleLibraryViewModel, onBack: () -> Unit, onSignIn: () -> Unit, onOpen: (String) -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val similar by vm.similar.collectAsStateWithLifecycle()
     Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
         TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) { Text("← Back", color = Silver) }
         when (val s = state) {
             Load.Loading -> LoadingBlock()
             is Load.Failed -> ErrorState(s.message) { vm.load() }
-            is Load.Ready -> Detail(s.data) { LibraryActions(library, onSignIn) }
+            is Load.Ready -> {
+                Detail(s.data) { LibraryActions(library, onSignIn) }
+                if (similar.isNotEmpty()) {
+                    // Name the feeling most of them share with this title, when there is one.
+                    val top = similar.flatMap { it.sharedFeel }.groupingBy { it }.eachCount().maxByOrNull { it.value }
+                    val heading = if (top != null && top.value * 2 >= similar.size) "Similar feeling · ${top.key}" else "Similar feeling"
+                    Spacer(Modifier.height(28.dp))
+                    TitleRow(heading, similar.map { it.title }, onOpen)
+                }
+            }
         }
     }
 }
@@ -82,7 +100,7 @@ private fun Detail(d: TitleDetail, actions: @Composable () -> Unit) {
                     Text(if (ep.verified) "Verified" else "Interpretation", color = Silver, style = MaterialTheme.typography.labelMedium)
                 }
                 SHOWN.filter { it in ep.scores }.forEachIndexed { i, k -> ScoreBar(k, ep.scores.getValue(k), i) }
-                ep.endingTone?.let { Text("Ending tone: $it", color = Silver, style = MaterialTheme.typography.bodyMedium) }
+                ep.endingTone?.let { EndingTone(it) }
             }
         }
 
@@ -109,4 +127,14 @@ private fun ScoreBar(label: String, score: Int, index: Int) {
         }
         Text("$score", color = Silver, modifier = Modifier.width(28.dp).padding(start = 8.dp))
     }
+}
+
+/** How a story ends is itself a spoiler, so it stays hidden until asked for. */
+@Composable
+private fun EndingTone(tone: String) {
+    var shown by rememberSaveable { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    if (shown) Text("Ending tone: $tone", color = Silver, style = MaterialTheme.typography.bodyMedium)
+    else TextButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); shown = true },
+        contentPadding = PaddingValues(0.dp)) { Text("Show ending tone (mild spoiler)", color = Silver) }
 }

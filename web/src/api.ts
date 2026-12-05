@@ -61,6 +61,31 @@ export type MoodInterpretation = {
   engine: 'llm' | 'rules'
 }
 
+// ------------------------------------------------------------------ VibeAI (mirror vibeai/)
+
+export type Signal = 'like' | 'dislike' | 'not_my_mood' | 'saved' | 'watched' | 'skip'
+export type Recommendation = {
+  title: TitleSummary
+  /** Spoiler-free. "ai" = written by the local model and checked; "template" = built from the profile. */
+  explanation: string
+  explanationSource: 'ai' | 'template'
+  /** Strongest emotional traits. An interpretation unless feelVerified. */
+  feel: string[]
+  feelVerified: boolean
+  saved: boolean
+}
+export type RecommendResult = {
+  sessionId: string | null
+  interpretation: MoodInterpretation
+  items: Recommendation[]
+  personalised: boolean
+  semantic: boolean
+  note: string | null
+  want: string | null
+}
+export type SimilarItem = { title: TitleSummary; sharedFeel: string[] }
+export type MoodHistoryEntry = { id: string; text: string; createdAt: string; results: number }
+
 // ------------------------------------------------------------------ accounts & library (mirror account/, library/)
 
 export type Me = { id: string; username: string; displayName: string | null; createdAt: string }
@@ -145,6 +170,14 @@ export const api = {
   facets: () => request<Facets>('/facets'),
   interpret: (text: string) =>
     request<MoodInterpretation>('/ai/mood/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
+  recommend: (text: string, size = 12) => request<RecommendResult>('/ai/recommend', json('POST', { text, size })),
+  explain: (want: string, titleIds: string[]) =>
+    request<{ explanations: Record<string, string> }>('/ai/explain', json('POST', { want, titleIds })),
+  feedback: (titleId: string, signal: Signal, sessionId: string | null, undo = false) =>
+    request<void>('/ai/feedback', json('POST', { titleId, signal, sessionId, undo })),
+  similar: (id: string, size = 12) => request<{ items: SimilarItem[] }>(`/ai/similar/${id}?size=${size}`),
+  moodHistory: () => request<MoodHistoryEntry[]>('/ai/history'),
+  forgetMood: (id: string) => request<void>(`/ai/history/${id}`, json('DELETE')),
 
   register: (username: string, password: string, displayName?: string) =>
     request<AuthResponse>('/auth/register', json('POST', { username, password, displayName, client: 'web' })),

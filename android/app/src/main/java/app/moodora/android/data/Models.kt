@@ -80,3 +80,49 @@ data class MoodInterpretation(
     val clarification: String? = null,
     val engine: String = "rules",
 )
+
+// ---------------------------------------------------------------- VibeAI (mirror backend vibeai/)
+
+@Serializable
+data class RecommendRequest(val text: String, val size: Int = 12)
+
+@Serializable
+data class Recommendation(
+    val title: TitleSummary,
+    /** Spoiler-free; "ai" when written by the local model and checked, else built from the profile. */
+    val explanation: String,
+    val explanationSource: String,
+    val feel: List<String> = emptyList(),
+    val feelVerified: Boolean = false,
+    val saved: Boolean = false,
+)
+
+@Serializable
+data class RecommendResult(
+    val sessionId: String? = null,
+    val interpretation: MoodInterpretation,
+    val items: List<Recommendation> = emptyList(),
+    val personalised: Boolean = false,
+    val semantic: Boolean = false,
+    val note: String? = null,
+    /** A short description of the request, for [ExplainRequest]. */
+    val want: String? = null,
+)
+
+@Serializable
+data class ExplainRequest(val want: String, val titleIds: List<String>)
+
+@Serializable
+data class ExplainResponse(val explanations: Map<String, String> = emptyMap())
+
+@Serializable
+data class FeedbackRequest(val titleId: String, val signal: String, val sessionId: String? = null, val undo: Boolean = false)
+
+@Serializable
+data class SimilarItem(val title: TitleSummary, val sharedFeel: List<String> = emptyList())
+
+@Serializable
+data class SimilarResponse(val items: List<SimilarItem> = emptyList())
+
+@Serializable
+data class MoodHistoryEntry(val id: String, val text: String, val createdAt: String, val results: Int = 0)

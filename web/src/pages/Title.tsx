@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { motion } from 'motion/react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { LibraryActions } from '../components/LibraryActions'
 import { Poster } from '../components/Poster'
 import { Status } from '../components/Status'
+import { TitleRow } from '../components/TitleCard'
 import { countryName, duration, languageName, typeLabel } from '../format'
 
 const SHOWN = ['comfort', 'romance', 'hopefulness', 'humour', 'sadness', 'suspense', 'intensity', 'inspiration']
@@ -22,7 +24,7 @@ export function Title() {
       <div className="overflow-hidden rounded-3xl ring-1 ring-white/5">
         <Poster t={t} className="aspect-[2/3] w-full" />
       </div>
-      <div className="space-y-8">
+      <div className="min-w-0 space-y-8">
         <header className="space-y-3">
           <p className="text-sm text-silver">
             {[typeLabel(t.type), t.year, countryName(t.country), languageName(t.language), duration(t),
@@ -74,7 +76,7 @@ export function Title() {
                 </li>
               ))}
             </ul>
-            {ep.endingTone && <p className="text-sm text-silver">Ending tone: <span className="text-ivory">{ep.endingTone}</span></p>}
+            {ep.endingTone && <EndingTone tone={ep.endingTone} />}
           </section>
         )}
 
@@ -98,7 +100,30 @@ export function Title() {
             {t.posterUrl && sources.some((s) => s.name === 'TVmaze') && ' · Poster via TVmaze'}
           </p>
         )}
+
+        <SimilarFeeling id={t.id} />
       </div>
     </article>
   )
+}
+
+/** How a story ends is itself a spoiler, so it stays hidden until asked for. */
+function EndingTone({ tone }: { tone: string }) {
+  const [shown, setShown] = useState(false)
+  return shown
+    ? <p className="text-sm text-silver">Ending tone: <span className="text-ivory">{tone}</span></p>
+    : <button onClick={() => setShown(true)} className="text-sm text-silver underline-offset-4 hover:text-ivory hover:underline">
+        Show ending tone (mild spoiler)
+      </button>
+}
+
+function SimilarFeeling({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['similar', id], queryFn: () => api.similar(id, 16) })
+  const items = q.data?.items ?? []
+  // Name the feeling most of them share with this title, when there is one.
+  const counts = new Map<string, number>()
+  items.forEach((s) => s.sharedFeel.forEach((f) => counts.set(f, (counts.get(f) ?? 0) + 1)))
+  const top = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]
+  const heading = top && top[1] >= items.length / 2 ? `Similar feeling · ${top[0]}` : 'Similar feeling'
+  return <TitleRow heading={heading} items={items.map((s) => s.title)} />
 }

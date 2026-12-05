@@ -40,8 +40,18 @@ To use the local model:
 ```powershell
 ollama pull qwen2.5:3b-instruct
 ```
+```powershell
+ollama pull paraphrase-multilingual
+```
 
 A 3B Q4 model fits in the RTX 3050 Ti's 4 GB of VRAM. Benchmark before you move to anything larger.
+
+To embed the catalogue and write AI profiles in the background (embedding all titles takes a few minutes;
+AI profiles take about 12 s each, so all of them take hours and can be run in batches):
+
+```powershell
+cd backend; $env:MOODORA_ENRICH_JOBS="embeddings,profiles:ai:limit=200"; ./gradlew bootRun
+```
 
 On a physical phone or through the tunnel, build with your API host:
 `./gradlew assembleDebug -PmoodoraApi=https://api.your-domain/`.
@@ -68,9 +78,17 @@ On a physical phone or through the tunnel, build with your API host:
 - Privacy controls: download everything as JSON, clear mood history, and delete the account. Deletion erases every personal row at once.
 - Sign-in and AI endpoints are rate-limited per IP (10 and 20 a minute). Set `MOODORA_RATE_LIMIT=false` to turn this off locally.
 
+**Phase 4 — VibeAI (done).**
+
+- Mood AI separates how you feel from how you want to feel, and understands format, country, language, genres, ending and things to avoid. The local model's reading is checked against your words; a rule-based reader takes over when Ollama is off.
+- Every title has an emotional profile on an 18-attribute taxonomy ([docs/emotional-taxonomy.md](docs/emotional-taxonomy.md)): rule-based for all, refined by the local model in the background. Unverified profiles are labelled as VibeAI's interpretation.
+- Ranking blends mood fit, multilingual semantic search (pgvector), genres, ending, personal taste and popularity, with hard filters that loosen only when nothing matches, and say so.
+- Results arrive in about 6 s. Spoiler-checked notes from the model follow 10–20 s later and replace the instant ones.
+- Feedback (more like this, not my mood, save), "similar feeling" titles, opt-in mood history with per-entry forgetting, and an ending-tone reveal instead of an open spoiler.
+
 **Next**
 
-- **Phase 4:** emotional profiles for imported titles, ranking (`/ai/recommend`), embeddings and spoiler-free explanations.
+- **Phase 5:** voice input, hidden gems and further discovery features from the spec.
 
 ## Principles
 

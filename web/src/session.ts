@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { api, tokenStore } from './api'
 
 /** Query keys that hold personal data; dropped from the cache whenever the signed-in account changes. */
-export const PERSONAL_KEYS = ['me', 'prefs', 'watchlist', 'state', 'forYou', 'watched', 'sessions']
+export const PERSONAL_KEYS = ['me', 'prefs', 'watchlist', 'state', 'forYou', 'watched', 'sessions', 'moodHistory']
 
 function subscribe(onChange: () => void) {
   window.addEventListener('moodora:auth', onChange)

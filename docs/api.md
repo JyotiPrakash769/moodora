@@ -36,10 +36,34 @@ The website and Android app use exactly these contracts (`web/src/api.ts`, `andr
 
 `engine` says whether the local model or the rule-based fallback produced the interpretation.
 
+### VibeAI recommendations
+
+Works signed out. Signed in, results are personalised (unless switched off in preferences) and the request is
+kept in mood history only when `saveMoodHistory` is on. See [emotional-taxonomy.md](emotional-taxonomy.md) for how ranking works.
+
+| Method | Path | Notes |
+|---|---|---|
+| POST | `/ai/recommend` | `{ text (≤ 2000), size? (≤ 24, default 12) }` → `{ sessionId, interpretation, items, personalised, semantic, note, want }`. Each item: `{ title, explanation, explanationSource ("template" \| "ai"), feel, feelVerified, saved }`. If the interpretation asks a `clarification`, `items` is empty. 503 if VibeAI is offline |
+| POST | `/ai/explain` | `{ want, titleIds (≤ 8) }` → `{ explanations: { titleId: text } }`. Model-written, spoiler-checked notes for up to four titles that have a synopsis. Pass `want` from the recommend response. Takes 10–20 s; an empty map means keep the instant notes. Never an error |
+| POST | `/ai/feedback` | `{ titleId, signal (like \| dislike \| not_my_mood \| saved \| watched \| skip), sessionId?, undo? }` → 204. Signed out, it is acknowledged and dropped. `like`, `dislike` and `not_my_mood` shape later results while personalisation is on |
+| GET | `/ai/similar/{titleId}?size` | `{ items: [{ title, sharedFeel }] }`: titles with a similar emotional profile and synopsis, with the traits they share |
+| GET | `/ai/history` | Signed in. Stored mood requests: `[{ id, text, createdAt, results }]` |
+| DELETE | `/ai/history/{id}` | Signed in. Forgets one request. 204 |
+
+`semantic` is false when embeddings were unavailable and ranking used profiles and genres only. `note` explains
+any loosened filter ("Nothing from there matched yet, so these come from elsewhere.").
+
+#### Background enrichment
+
+The backend fills in emotional profiles and embeddings in the background, pausing while anyone is using Mood AI.
+Set `MOODORA_ENRICH_JOBS` to a comma-separated list: `embeddings`, `profiles:ai` and `profiles:rules`, each with an
+optional `:limit=N` (for example `embeddings,profiles:ai:limit=200`). Rule profiles for new titles are made on every
+start (`moodora.enrich.rules-on-startup`).
+
 ### Accounts
 
 Personal endpoints need `Authorization: Bearer <token>`. Without one they return 401.
-`POST /auth/login` and `/auth/register` allow 10 requests a minute per IP, and `/ai/**` allows 20. Over the limit the server returns 429 with `Retry-After`.
+`POST /auth/login` and `/auth/register` allow 10 requests a minute per IP, and `POST /ai/**` allows 20. Over the limit the server returns 429 with `Retry-After`.
 
 | Method | Path | Notes |
 |---|---|---|
@@ -74,4 +98,3 @@ Personal endpoints need `Authorization: Bearer <token>`. Without one they return
 
 | Phase | Endpoints |
 |---|---|
-| 4 | `POST /ai/recommend`, `POST /ai/feedback`, `GET /ai/similar/{titleId}` |

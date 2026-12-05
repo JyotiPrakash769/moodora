@@ -32,7 +32,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String group;
         if ("POST".equals(req.getMethod()) && (path.equals("/api/v1/auth/login") || path.equals("/api/v1/auth/register"))) {
             group = "auth"; limit = limits.authPerMinute();
-        } else if (path.startsWith("/api/v1/ai/")) {
+        } else if (path.startsWith("/api/v1/ai/") && "POST".equals(req.getMethod())) {
+            // Only the model-backed calls are limited; reading history or similar titles is cheap.
             group = "ai"; limit = limits.aiPerMinute();
         } else {
             chain.doFilter(req, res);

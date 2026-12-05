@@ -95,6 +95,8 @@ public class AccountRepository {
     }
 
     public int clearRecommendationHistory(long id) {
+        // Reactions to recommendations are part of that history (spec §5.3).
+        jdbc.sql("DELETE FROM user_title_signals WHERE user_id = :id").param("id", id).update();
         return jdbc.sql("DELETE FROM recommendation_sessions WHERE user_id = :id").param("id", id).update();
     }
 
@@ -124,6 +126,12 @@ public class AccountRepository {
         out.put("watched", titled(id, "SELECT h.title_id, h.watched_at AS at, NULL AS extra FROM watch_history h WHERE h.user_id = :id"));
         out.put("ratings", titled(id, "SELECT r.title_id, r.rated_at AS at, r.rating::text AS extra FROM user_ratings r WHERE r.user_id = :id"));
         out.put("notes", titled(id, "SELECT n.title_id, n.updated_at AS at, n.note AS extra FROM user_notes n WHERE n.user_id = :id"));
+        out.put("recommendationFeedback", jdbc.sql("""
+                SELECT t.public_id, COALESCE(t.international_title, t.original_title), s.signal, s.created_at
+                FROM user_title_signals s JOIN titles t ON t.id = s.title_id WHERE s.user_id = :id ORDER BY s.created_at""")
+                .param("id", id)
+                .query((rs, n) -> row("titleId", rs.getObject(1, java.util.UUID.class), "title", rs.getString(2),
+                        "signal", rs.getString(3), "at", instant(rs, 4))).list());
         out.put("moodHistory", jdbc.sql("""
                 SELECT created_at, request_text, interpretation::text, model FROM recommendation_sessions
                 WHERE user_id = :id ORDER BY created_at""").param("id", id)

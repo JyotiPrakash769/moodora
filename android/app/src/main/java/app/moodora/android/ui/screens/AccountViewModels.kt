@@ -28,7 +28,7 @@ fun TokenStore.signedIn(vm: ViewModel): StateFlow<Boolean?> =
     state.map { (it as? TokenStore.State.Known)?.let { k -> k.token != null } }
         .stateIn(vm.viewModelScope, SharingStarted.Eagerly, null)
 
-private fun TokenStore.onAccountChange(vm: ViewModel, block: suspend (String?) -> Unit) = vm.viewModelScope.launch {
+internal fun TokenStore.onAccountChange(vm: ViewModel, block: suspend (String?) -> Unit) = vm.viewModelScope.launch {
     state.filterIsInstance<TokenStore.State.Known>().map { it.token }.distinctUntilChanged().collect { block(it) }
 }
 
