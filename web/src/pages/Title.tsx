@@ -12,7 +12,9 @@ export function Title() {
   const { id = '' } = useParams()
   const q = useQuery({ queryKey: ['title', id], queryFn: () => api.title(id) })
   if (!q.data) return <Status query={q} />
-  const { summary: t, synopsis, aliases, emotionalProfile: ep, source, sourceLicence } = q.data
+  const { summary: t, synopsis, aliases, emotionalProfile: ep, people, sources, episodeMinutes } = q.data
+  const directors = people.filter((p) => p.role === 'director' || p.role === 'creator')
+  const cast = people.filter((p) => p.role === 'cast')
 
   return (
     <article className="grid gap-10 md:grid-cols-[280px_1fr]">
@@ -22,7 +24,8 @@ export function Title() {
       <div className="space-y-8">
         <header className="space-y-3">
           <p className="text-sm text-silver">
-            {[typeLabel(t.type), t.year, countryName(t.country), languageName(t.language), duration(t)]
+            {[typeLabel(t.type), t.year, countryName(t.country), languageName(t.language), duration(t),
+              episodeMinutes ? `${episodeMinutes} min episodes` : null]
               .filter(Boolean).join(' · ')}
           </p>
           <h1 className="font-serif text-4xl md:text-5xl">{t.title}</h1>
@@ -39,6 +42,13 @@ export function Title() {
         </header>
 
         {synopsis && <p className="max-w-2xl text-lg leading-relaxed text-ivory/90">{synopsis}</p>}
+
+        {people.length > 0 && (
+          <dl className="grid max-w-2xl gap-3 text-sm sm:grid-cols-[110px_1fr]">
+            {directors.length > 0 && (<><dt className="text-silver">Director</dt><dd>{directors.map((p) => p.name).join(', ')}</dd></>)}
+            {cast.length > 0 && (<><dt className="text-silver">Cast</dt><dd>{cast.map((p) => p.name).join(', ')}</dd></>)}
+          </dl>
+        )}
 
         {ep && (
           <section className="max-w-2xl space-y-4 rounded-3xl border border-white/5 bg-graphite/60 p-6">
@@ -72,7 +82,19 @@ export function Title() {
           </p>
         </section>
 
-        {source && <p className="text-xs text-silver/60">Metadata: {source} ({sourceLicence})</p>}
+        {sources.length > 0 && (
+          <p className="max-w-2xl text-xs leading-relaxed text-silver/70">
+            Data from{' '}
+            {sources.map((s, i) => (
+              <span key={s.name}>
+                {i > 0 && ', '}
+                {s.url ? <a href={s.url} target="_blank" rel="noreferrer" className="underline decoration-white/20 hover:text-ivory">{s.name}</a> : s.name}
+                {' '}({s.licence})
+              </span>
+            ))}
+            {t.posterUrl && sources.some((s) => s.name === 'TVmaze') && ' · Poster via TVmaze'}
+          </p>
+        )}
       </div>
     </article>
   )

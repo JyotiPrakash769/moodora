@@ -1,14 +1,31 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { api } from '../api'
-import { TitleRow } from '../components/TitleCard'
+import { api, type TitleFilter } from '../api'
 import { Orb } from '../components/Orb'
 import { Status } from '../components/Status'
+import { TitleRow } from '../components/TitleCard'
+
+/** Each row is its own query so the home page scales with the catalogue. */
+const ROWS: { heading: string; filter: TitleFilter }[] = [
+  { heading: 'Popular around the world', filter: {} },
+  { heading: 'Korean dramas', filter: { type: 'drama', country: 'KR' } },
+  { heading: 'Indian cinema', filter: { country: 'IN', type: 'movie' } },
+  { heading: 'Anime', filter: { type: 'anime' } },
+  { heading: 'Odia cinema', filter: { language: 'or' } },
+  { heading: 'Malayalam cinema', filter: { language: 'ml' } },
+  { heading: 'Series worth following', filter: { type: 'series' } },
+  { heading: 'French cinema', filter: { country: 'FR' } },
+  { heading: 'Latin American stories', filter: { country: 'MX' } },
+  { heading: 'Fresh releases', filter: { sort: 'newest', yearFrom: 2022 } },
+]
+
+function Row({ heading, filter }: { heading: string; filter: TitleFilter }) {
+  const q = useQuery({ queryKey: ['row', filter], queryFn: () => api.titles({ ...filter, size: 20 }) })
+  return <TitleRow heading={heading} items={q.data?.items ?? []} />
+}
 
 export function Home() {
-  const all = useQuery({ queryKey: ['titles', 'home'], queryFn: () => api.titles() })
-  const items = all.data?.items ?? []
-
+  const first = useQuery({ queryKey: ['row', {}], queryFn: () => api.titles({ size: 20 }) })
   return (
     <div className="space-y-14">
       <section className="relative grid items-center gap-8 overflow-hidden rounded-[2rem] border border-white/5
@@ -25,13 +42,8 @@ export function Home() {
         </div>
         <div className="hidden md:block"><Orb state="idle" size={240} /></div>
       </section>
-
-      <Status query={all} empty="The catalogue is empty." />
-      <TitleRow heading="Popular around the world" items={items} />
-      <TitleRow heading="Comfort watches" items={items.filter((t) => t.endingTone === 'happy')} />
-      <TitleRow heading="Korean stories" items={items.filter((t) => t.country === 'KR')} />
-      <TitleRow heading="From India" items={items.filter((t) => t.country === 'IN')} />
-      <TitleRow heading="Anime & animation" items={items.filter((t) => t.genres.includes('animation'))} />
+      <Status query={first} empty="The catalogue is empty." />
+      {first.isSuccess && ROWS.map((r) => <Row key={r.heading} {...r} />)}
     </div>
   )
 }

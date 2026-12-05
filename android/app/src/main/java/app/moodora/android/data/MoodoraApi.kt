@@ -12,9 +12,15 @@ interface MoodoraApi {
         @Query("type") type: String? = null,
         @Query("country") country: String? = null,
         @Query("genre") genre: String? = null,
+        @Query("language") language: String? = null,
+        @Query("yearFrom") yearFrom: Int? = null,
+        @Query("sort") sort: String? = null,
         @Query("page") page: Int = 0,
-        @Query("size") size: Int = 40,
+        @Query("size") size: Int = 30,
     ): Page<TitleSummary>
+
+    @GET("api/v1/facets")
+    suspend fun facets(): Facets
 
     @GET("api/v1/titles/search")
     suspend fun search(@Query("q") q: String): List<TitleSummary>

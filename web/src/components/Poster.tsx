@@ -1,11 +1,16 @@
+import { useState } from 'react'
 import type { TitleSummary } from '../api'
 import { posterHue } from '../format'
 
-/** Real artwork only when a licensed source provides it; otherwise a typographic placeholder. */
+/** Real artwork only when a provider's terms allow it; otherwise (or if it fails to load) a typographic placeholder. */
 export function Poster({ t, className = '' }: { t: TitleSummary; className?: string }) {
+  const [failed, setFailed] = useState(false)
   const hue = posterHue(t.id)
-  if (t.posterUrl) {
-    return <img src={t.posterUrl} alt="" loading="lazy" className={`object-cover ${className}`} />
+  if (t.posterUrl && !failed) {
+    return (
+      <img src={t.posterUrl} alt={`Poster for ${t.title}`} loading="lazy" decoding="async"
+        onError={() => setFailed(true)} className={`bg-graphite object-cover ${className}`} />
+    )
   }
   return (
     <div

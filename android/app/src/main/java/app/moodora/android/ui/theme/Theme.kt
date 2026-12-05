@@ -1,6 +1,7 @@
 package app.moodora.android.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
@@ -35,5 +36,8 @@ private val Type = Typography(
 
 @Composable
 fun MoodoraTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type, content = content)
+    // The root Surface sets the default content colour; without it Compose text falls back to black.
+    MaterialTheme(colorScheme = Colors, typography = Type) {
+        Surface(color = Obsidian, contentColor = Ivory, content = content)
+    }
 }

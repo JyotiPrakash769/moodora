@@ -19,6 +19,7 @@ public final class CatalogDtos {
             List<String> genres,
             Integer runtimeMinutes,
             Integer episodeCount,
+            /** Only present when the supplying provider's terms allow display. */
             String posterUrl,
             String endingTone) {}
 
@@ -29,16 +30,27 @@ public final class CatalogDtos {
             String method,
             String taxonomyVersion) {}
 
+    /** Where a title's data came from; clients must show these (attribution, spec §13). */
+    public record Source(String name, String licence, String url, String attribution) {}
+
+    public record Credit(String name, String role) {}
+
     public record TitleDetail(
             TitleSummary summary,
             String synopsis,
             List<String> aliases,
             String backdropUrl,
+            Integer episodeMinutes,
+            List<Credit> people,
             EmotionalProfile emotionalProfile,
-            String source,
-            String sourceLicence) {}
+            List<Source> sources) {}
 
     public record Page<T>(List<T> items, int page, int size, long total) {}
 
     public record Genre(String slug, String name) {}
+
+    public record Facet(String code, String name, long count) {}
+
+    public record Facets(List<Facet> types, List<Facet> countries, List<Facet> languages, List<Facet> genres,
+                         Integer minYear, Integer maxYear) {}
 }

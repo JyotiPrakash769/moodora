@@ -23,3 +23,7 @@ moodora:
     allowed-origins: ${MOODORA_CORS_ORIGINS:http://localhost:5173}
   ai-service:
     base-url: ${MOODORA_AI_URL:http://localhost:8000}
+  ingest:
+    # Wikimedia requires a way to reach the operator, e.g. a project URL or a contact page.
+    contact: ${MOODORA_CONTACT:}
+    jobs: ${MOODORA_INGEST_JOBS:}

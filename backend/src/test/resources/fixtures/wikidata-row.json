@@ -1,0 +1,10 @@
+{"item":{"type":"uri","value":"http://www.wikidata.org/entity/Q24564738"},
+ "sitelinks":{"datatype":"http://www.w3.org/2001/XMLSchema#integer","type":"literal","value":"52"},
+ "origTitle":{"xml:lang":"ja","type":"literal","value":"君の名は。"},
+ "enLabel":{"xml:lang":"en","type":"literal","value":"Your Name"},
+ "date":{"datatype":"http://www.w3.org/2001/XMLSchema#dateTime","type":"literal","value":"2016-08-26T00:00:00Z"},
+ "duration":{"datatype":"http://www.w3.org/2001/XMLSchema#decimal","type":"literal","value":"106"},
+ "langs":{"type":"literal","value":"ja|en"},"countries":{"type":"literal","value":"JP"},
+ "genres":{"type":"literal","value":"anime film|romance film|fantasy film"},
+ "directors":{"type":"literal","value":"Makoto Shinkai"},
+ "cast":{"type":"literal","value":"Ryunosuke Kamiki|Mone Kamishiraishi"}}

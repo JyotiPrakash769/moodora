@@ -6,7 +6,7 @@
     <application
         android:name=".MoodoraApp"
         android:allowBackup="false"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="MOODORA"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"

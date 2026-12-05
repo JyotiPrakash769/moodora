@@ -60,12 +60,17 @@ private fun Detail(d: TitleDetail) {
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Poster(t, Modifier.width(200.dp).align(Alignment.CenterHorizontally))
         Text(listOfNotNull(t.year?.toString(), countryName(t.country), languageName(t.language),
-            t.runtimeMinutes?.let { "${it / 60}h ${it % 60}m" } ?: t.episodeCount?.let { "$it episodes" })
+            t.runtimeMinutes?.let { "${it / 60}h ${it % 60}m" } ?: t.episodeCount?.let { "$it episodes" },
+            d.episodeMinutes?.let { "$it min episodes" })
             .joinToString(" · "), color = Silver, style = MaterialTheme.typography.bodyMedium)
         Text(t.title, style = MaterialTheme.typography.displaySmall)
         if (t.originalTitle != t.title) Text(t.originalTitle, color = Silver, style = MaterialTheme.typography.titleMedium)
         Text(t.genres.joinToString("  ·  ") { it.replace('-', ' ') }, color = Lavender, style = MaterialTheme.typography.labelMedium)
         d.synopsis?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+        val directors = d.people.filter { it.role == "director" || it.role == "creator" }.map { it.name }
+        val cast = d.people.filter { it.role == "cast" }.map { it.name }
+        if (directors.isNotEmpty()) Text("Director  ·  " + directors.joinToString(), style = MaterialTheme.typography.bodyMedium)
+        if (cast.isNotEmpty()) Text("Cast  ·  " + cast.joinToString(), color = Silver, style = MaterialTheme.typography.bodyMedium)
 
         d.emotionalProfile?.let { ep ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Graphite).padding(20.dp),
@@ -82,7 +87,11 @@ private fun Detail(d: TitleDetail) {
         Text("Where to watch", style = MaterialTheme.typography.titleMedium)
         Text("No verified availability yet for your region. MOODORA only lists authorised services it can confirm.",
             color = Silver, style = MaterialTheme.typography.bodyMedium)
-        d.source?.let { Text("Metadata: $it (${d.sourceLicence})", color = Silver.copy(alpha = .6f), style = MaterialTheme.typography.labelMedium) }
+        if (d.sources.isNotEmpty()) {
+            val poster = if (t.posterUrl != null && d.sources.any { it.name == "TVmaze" }) " · Poster via TVmaze" else ""
+            Text("Data from " + d.sources.joinToString { "${it.name} (${it.licence})" } + poster,
+                color = Silver.copy(alpha = .6f), style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 

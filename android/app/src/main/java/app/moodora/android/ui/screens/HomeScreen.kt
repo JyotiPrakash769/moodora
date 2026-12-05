@@ -63,14 +63,7 @@ fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> 
         when (val s = state) {
             Load.Loading -> item { LoadingBlock() }
             is Load.Failed -> item { ErrorState(s.message) { vm.load() } }
-            is Load.Ready -> {
-                val all = s.data
-                item { TitleRow("Popular around the world", all, onOpen) }
-                item { TitleRow("Comfort watches", all.filter { it.endingTone == "happy" }, onOpen) }
-                item { TitleRow("Korean stories", all.filter { it.country == "KR" }, onOpen) }
-                item { TitleRow("From India", all.filter { it.country == "IN" }, onOpen) }
-                item { TitleRow("Anime & animation", all.filter { "animation" in it.genres }, onOpen) }
-            }
+            is Load.Ready -> s.data.forEach { row -> item(key = row.heading) { TitleRow(row.heading, row.items, onOpen) } }
         }
         item { Spacer(Modifier.fillMaxWidth().height(120.dp)) }
     }

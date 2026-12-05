@@ -1,5 +1,7 @@
 package app.moodora;
 
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
+import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -12,21 +14,24 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-/** Runs against the local Postgres from docker-compose (`docker compose up -d db`). */
+/** Runs against the local Postgres from docker-compose (`docker compose up -d db`). Works before and after imports. */
 @SpringBootTest
 @AutoConfigureMockMvc
 class CatalogApiTest {
     @Autowired MockMvc mvc;
 
     @Test
-    void listsSeededCatalogue() throws Exception {
-        mvc.perform(get("/api/v1/titles")).andExpect(status().isOk()).andExpect(jsonPath("$.total").value(13));
+    void listsCatalogue() throws Exception {
+        mvc.perform(get("/api/v1/titles")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(greaterThanOrEqualTo(13)));
     }
 
     @Test
-    void filtersByCountry() throws Exception {
-        mvc.perform(get("/api/v1/titles").param("country", "kr"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.items.length()").value(3));
+    void filtersByCountryLanguageAndYear() throws Exception {
+        mvc.perform(get("/api/v1/titles").param("country", "kr").param("size", "100"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.items[*].title", hasItem("Parasite")));
+        mvc.perform(get("/api/v1/titles").param("language", "hi").param("yearFrom", "2009").param("yearTo", "2009"))
+                .andExpect(jsonPath("$.items[*].title", hasItem("3 Idiots")));
     }
 
     @Test
@@ -40,8 +45,17 @@ class CatalogApiTest {
     }
 
     @Test
+    void facetsAndSourcesAreExposed() throws Exception {
+        mvc.perform(get("/api/v1/facets")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.countries[*].code", hasItem("IN")))
+                .andExpect(jsonPath("$.languages[*].code", hasItem("ko")));
+    }
+
+    @Test
     void rejectsBadInputWith400() throws Exception {
         mvc.perform(get("/api/v1/titles").param("size", "500")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/titles").param("sort", "random")).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/titles").param("country", "India")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/v1/titles/search").param("q", "")).andExpect(status().isBadRequest());
         mvc.perform(post("/api/v1/ai/mood/interpret").contentType(MediaType.APPLICATION_JSON).content("{\"text\":\"\"}"))
                 .andExpect(status().isBadRequest());

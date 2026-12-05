@@ -24,14 +24,24 @@ export type EmotionalProfile = {
   taxonomyVersion: string
 }
 
+export type Source = { name: string; licence: string; url: string | null; attribution: string | null }
+export type Credit = { name: string; role: string }
+
 export type TitleDetail = {
   summary: TitleSummary
   synopsis: string | null
   aliases: string[]
   backdropUrl: string | null
+  episodeMinutes: number | null
+  people: Credit[]
   emotionalProfile: EmotionalProfile | null
-  source: string | null
-  sourceLicence: string | null
+  sources: Source[]
+}
+
+export type Facet = { code: string; name: string; count: number }
+export type Facets = {
+  types: Facet[]; countries: Facet[]; languages: Facet[]; genres: Facet[]
+  minYear: number | null; maxYear: number | null
 }
 
 export type Page<T> = { items: T[]; page: number; size: number; total: number }
@@ -63,16 +73,22 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export type TitleFilter = { type?: string; country?: string; language?: string; genre?: string; page?: number }
+export type TitleFilter = {
+  type?: string; country?: string; language?: string; genre?: string
+  yearFrom?: number; yearTo?: number; sort?: 'popular' | 'newest' | 'oldest'; page?: number; size?: number
+}
 
 export const api = {
   titles: (f: TitleFilter = {}) => {
-    const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== undefined && v !== '') as [string, string][])
+    const q = new URLSearchParams(
+      Object.entries(f).filter(([, v]) => v !== undefined && v !== '').map(([k, v]) => [k, String(v)]),
+    )
     return request<Page<TitleSummary>>(`/titles?${q}`)
   },
   search: (q: string) => request<TitleSummary[]>(`/titles/search?q=${encodeURIComponent(q)}`),
   title: (id: string) => request<TitleDetail>(`/titles/${id}`),
   genres: () => request<Genre[]>('/genres'),
+  facets: () => request<Facets>('/facets'),
   interpret: (text: string) =>
     request<MoodInterpretation>('/ai/mood/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
 }

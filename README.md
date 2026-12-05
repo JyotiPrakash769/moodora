@@ -15,7 +15,7 @@ MOODORA finds stories and points you to authorised services. It never hosts or s
 | `android/` | Native Android app | Kotlin, Jetpack Compose, Retrofit, Coil |
 | `docker-compose.yml` | PostgreSQL 17 + pgvector, VibeAI, optional backend + Caddy | Docker |
 | `deploy/Caddyfile` | Reverse proxy for Cloudflare Tunnel | Caddy |
-| `docs/` | API contract and architecture notes | |
+| `docs/` | API contract, data sources and import guide | |
 
 ## Run it locally
 
@@ -48,19 +48,21 @@ On a physical phone or through the tunnel, build with your API host:
 
 ## Status
 
-Phase 1 (Foundation) is done: both clients talk to the backend. Also done:
+**Phase 1 — Foundation (done).** Both clients talk to a shared backend.
 
-- Full core schema (spec §11), with provenance on every imported fact (`data_sources`).
-- Catalogue API: list and filter, multilingual trigram search across titles, aliases and people, and title detail with its emotional profile.
-- A development seed of 13 titles from 8 countries. Synopses are original; emotional scores are marked *unverified interpretation*.
-- VibeAI `/interpret` (Ollama, with a rule-based fallback), proxied by the backend.
-- Web and Android: Home, Explore, Mood AI orb (idle/listening/processing/responding), title detail, floating pill nav that hides on scroll, reduced-motion support, and haptics on Android.
+**Phase 2 — Catalogue (done).**
 
-Next, from the spec roadmap:
+- Provider-independent ingestion: Wikidata adapter (films from any country or language) and TVmaze adapter (series, dramas, anime, documentaries).
+- Matching across providers: titles are merged, not duplicated, and a merge never overwrites earlier data.
+- Every title records its sources, and clients show the attribution.
+- Posters are shown only where the provider's terms allow it.
+- A catalogue of films and series from 25 countries and ten Indian languages, including Odia. See [docs/data-sources.md](docs/data-sources.md).
+- Filters for format, country, language, genre and decade, with sorting and paging. They are built from the real catalogue (`/facets`).
 
-- **Phase 2:** Wikidata, TVmaze and AniList adapters, plus licensed artwork.
-- **Phase 3:** auth, watchlists, preferences and data deletion. Spring Security is added here.
-- **Phase 4:** emotional ranking (`/ai/recommend`), embeddings in pgvector, and spoiler-free explanations.
+**Next**
+
+- **Phase 3:** accounts, watchlists, preferences and data deletion. Spring Security is added here.
+- **Phase 4:** emotional profiles for imported titles, ranking (`/ai/recommend`), embeddings and spoiler-free explanations.
 
 ## Principles
 

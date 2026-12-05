@@ -41,7 +41,7 @@ export function Mood() {
   const m = interpret.data
   const genre = m?.genres[0]
   // Only formats whose names match the catalogue's content_type exactly.
-  const type = m && ['movie', 'drama', 'documentary'].includes(m.content_type) ? m.content_type : undefined
+  const type = m && ['movie', 'drama', 'documentary', 'anime'].includes(m.content_type) ? m.content_type : undefined
   const candidates = useQuery({
     queryKey: ['mood-candidates', genre, type, m?.countries[0]],
     queryFn: () => api.titles({ genre, type, country: m?.countries[0] }),

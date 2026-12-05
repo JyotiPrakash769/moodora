@@ -30,14 +30,34 @@ data class EmotionalProfile(
 )
 
 @Serializable
+data class Source(val name: String, val licence: String, val url: String? = null, val attribution: String? = null)
+
+@Serializable
+data class Credit(val name: String, val role: String)
+
+@Serializable
 data class TitleDetail(
     val summary: TitleSummary,
     val synopsis: String? = null,
     val aliases: List<String> = emptyList(),
     val backdropUrl: String? = null,
+    val episodeMinutes: Int? = null,
+    val people: List<Credit> = emptyList(),
     val emotionalProfile: EmotionalProfile? = null,
-    val source: String? = null,
-    val sourceLicence: String? = null,
+    val sources: List<Source> = emptyList(),
+)
+
+@Serializable
+data class Facet(val code: String, val name: String, val count: Long)
+
+@Serializable
+data class Facets(
+    val types: List<Facet> = emptyList(),
+    val countries: List<Facet> = emptyList(),
+    val languages: List<Facet> = emptyList(),
+    val genres: List<Facet> = emptyList(),
+    val minYear: Int? = null,
+    val maxYear: Int? = null,
 )
 
 @Serializable

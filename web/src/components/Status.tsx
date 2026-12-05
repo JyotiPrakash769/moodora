@@ -15,8 +15,9 @@ export function Status({ query, empty }: { query: UseQueryResult<unknown>; empty
       </div>
     )
   }
-  const data = query.data as { items?: unknown[] } | unknown[] | undefined
-  const len = Array.isArray(data) ? data.length : data?.items?.length
+  const data = query.data as { items?: unknown[]; pages?: { items: unknown[] }[] } | unknown[] | undefined
+  const len = Array.isArray(data) ? data.length
+    : data?.pages ? data.pages.reduce((n, p) => n + p.items.length, 0) : data?.items?.length
   if (empty && len === 0) return <p className="text-silver">{empty}</p>
   return null
 }
