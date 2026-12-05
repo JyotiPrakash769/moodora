@@ -2,7 +2,10 @@ package app.moodora.android.ui.screens
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.moodora.android.data.AccountRepository
 import app.moodora.android.data.CatalogRepository
+import app.moodora.android.data.ForYou
+import app.moodora.android.data.TokenStore
 import app.moodora.android.data.Facets
 import app.moodora.android.data.MoodInterpretation
 import app.moodora.android.data.TitleDetail
@@ -15,6 +18,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterIsInstance
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -43,10 +49,26 @@ private val HOME_ROWS = listOf(
     "Fresh releases" to TitleQuery(yearFrom = 2022, sort = "newest"),
 )
 
-class HomeViewModel(private val repo: CatalogRepository) : ViewModel() {
+class HomeViewModel(private val repo: CatalogRepository, private val account: AccountRepository) : ViewModel() {
     private val _state = MutableStateFlow<Load<List<HomeRow>>>(Load.Loading)
     val state: StateFlow<Load<List<HomeRow>>> = _state.asStateFlow()
-    init { load() }
+
+    /** Personal row; null when signed out or personalisation is off. Refreshed when the account changes. */
+    private val _forYou = MutableStateFlow<ForYou?>(null)
+    val forYou = _forYou.asStateFlow()
+
+    init {
+        load()
+        viewModelScope.launch {
+            account.tokens.state.filterIsInstance<TokenStore.State.Known>().map { it.token }.distinctUntilChanged()
+                .collect { token -> _forYou.value = null; if (token != null) refreshForYou() }
+        }
+    }
+
+    fun refreshForYou() = viewModelScope.launch {
+        if (account.tokens.current() == null) return@launch
+        account.forYou().onSuccess { f -> _forYou.value = f.takeIf { it.personalised && it.items.isNotEmpty() } }
+    }
 
     fun load() = viewModelScope.launch {
         _state.value = Load.Loading

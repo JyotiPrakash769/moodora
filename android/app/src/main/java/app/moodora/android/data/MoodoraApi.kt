@@ -1,8 +1,13 @@
 package app.moodora.android.data
 
+import okhttp3.ResponseBody
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.HTTP
+import retrofit2.http.PATCH
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -30,4 +35,89 @@ interface MoodoraApi {
 
     @POST("api/v1/ai/mood/interpret")
     suspend fun interpret(@Body body: MoodRequest): MoodInterpretation
+
+    // ------------------------------------------------------------------ accounts
+
+    @POST("api/v1/auth/register")
+    suspend fun register(@Body body: RegisterRequest): AuthResponse
+
+    @POST("api/v1/auth/login")
+    suspend fun login(@Body body: LoginRequest): AuthResponse
+
+    @POST("api/v1/auth/logout")
+    suspend fun logout(@Query("everywhere") everywhere: Boolean = false)
+
+    @GET("api/v1/users/me")
+    suspend fun me(): Me
+
+    @PATCH("api/v1/users/me")
+    suspend fun updateMe(@Body body: UpdateMe): Me
+
+    @POST("api/v1/users/me/password")
+    suspend fun changePassword(@Body body: ChangePassword)
+
+    @HTTP(method = "DELETE", path = "api/v1/users/me", hasBody = true)
+    suspend fun deleteAccount(@Body body: PasswordOnly)
+
+    @GET("api/v1/users/me/export")
+    suspend fun export(): ResponseBody
+
+    @GET("api/v1/users/me/preferences")
+    suspend fun preferences(): UserPreferences
+
+    @PUT("api/v1/users/me/preferences")
+    suspend fun savePreferences(@Body body: UserPreferences): UserPreferences
+
+    @GET("api/v1/users/me/sessions")
+    suspend fun sessions(): List<DeviceSession>
+
+    @DELETE("api/v1/users/me/recommendation-history")
+    suspend fun clearMoodHistory(): Cleared
+
+    @GET("api/v1/users/me/for-you")
+    suspend fun forYou(@Query("size") size: Int = 20): ForYou
+
+    // ------------------------------------------------------------------ library
+
+    @GET("api/v1/watchlist")
+    suspend fun watchlist(@Query("list") list: String? = null): ListView
+
+    @POST("api/v1/watchlist")
+    suspend fun save(@Body body: AddRequest): TitleState
+
+    @DELETE("api/v1/watchlist/{titleId}")
+    suspend fun unsave(@Path("titleId") titleId: String, @Query("list") list: String? = null): TitleState
+
+    @GET("api/v1/watchlist/lists")
+    suspend fun lists(): List<ListInfo>
+
+    @POST("api/v1/watchlist/lists")
+    suspend fun createList(@Body body: ListName): ListInfo
+
+    @DELETE("api/v1/watchlist/lists/{id}")
+    suspend fun deleteList(@Path("id") id: String)
+
+    @GET("api/v1/library/titles/{id}")
+    suspend fun titleState(@Path("id") id: String): TitleState
+
+    @PUT("api/v1/library/titles/{id}/watched")
+    suspend fun markWatched(@Path("id") id: String): TitleState
+
+    @DELETE("api/v1/library/titles/{id}/watched")
+    suspend fun unmarkWatched(@Path("id") id: String): TitleState
+
+    @PUT("api/v1/library/titles/{id}/rating")
+    suspend fun rate(@Path("id") id: String, @Body body: RatingBody): TitleState
+
+    @DELETE("api/v1/library/titles/{id}/rating")
+    suspend fun clearRating(@Path("id") id: String): TitleState
+
+    @PUT("api/v1/library/titles/{id}/note")
+    suspend fun setNote(@Path("id") id: String, @Body body: NoteBody): TitleState
+
+    @DELETE("api/v1/library/titles/{id}/note")
+    suspend fun clearNote(@Path("id") id: String): TitleState
+
+    @GET("api/v1/library/watched")
+    suspend fun watched(@Query("page") page: Int = 1, @Query("size") size: Int = 60): Page<WatchedItem>
 }

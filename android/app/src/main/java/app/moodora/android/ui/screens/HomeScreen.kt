@@ -39,6 +39,9 @@ import app.moodora.android.ui.theme.Silver
 @Composable
 fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> Unit, onMood: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val forYou by vm.forYou.collectAsStateWithLifecycle()
+    // Preferences or saves may have changed on another screen or device.
+    androidx.compose.runtime.LaunchedEffect(Unit) { vm.refreshForYou() }
     LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(28.dp),
         modifier = Modifier.statusBarsPadding()) {
         item {
@@ -63,7 +66,13 @@ fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> 
         when (val s = state) {
             Load.Loading -> item { LoadingBlock() }
             is Load.Failed -> item { ErrorState(s.message) { vm.load() } }
-            is Load.Ready -> s.data.forEach { row -> item(key = row.heading) { TitleRow(row.heading, row.items, onOpen) } }
+            is Load.Ready -> {
+                forYou?.let { f ->
+                    val because = f.because.take(3).joinToString()
+                    item(key = "for-you") { TitleRow(if (because.isEmpty()) "For you" else "For you · $because", f.items, onOpen) }
+                }
+                s.data.forEach { row -> item(key = row.heading) { TitleRow(row.heading, row.items, onOpen) } }
+            }
         }
         item { Spacer(Modifier.fillMaxWidth().height(120.dp)) }
     }

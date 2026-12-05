@@ -59,9 +59,17 @@ On a physical phone or through the tunnel, build with your API host:
 - A catalogue of films and series from 25 countries and ten Indian languages, including Odia. See [docs/data-sources.md](docs/data-sources.md).
 - Filters for format, country, language, genre and decade, with sorting and paging. They are built from the real catalogue (`/facets`).
 
+**Phase 3 — Accounts and library (done).**
+
+- Accounts need only a username and password: no email, no real name. Passwords are hashed with bcrypt.
+- Sessions use opaque bearer tokens. The server stores only their SHA-256 hash; they slide over 30 days and can be revoked one device at a time or everywhere.
+- Watchlists with custom lists, watched history, half-star ratings and private notes, synced between web and Android.
+- Preferences (languages, countries, genres, preferred ending, reduced motion) drive a "For you" row. It also learns from saved and highly rated titles, and can be switched off.
+- Privacy controls: download everything as JSON, clear mood history, and delete the account. Deletion erases every personal row at once.
+- Sign-in and AI endpoints are rate-limited per IP (10 and 20 a minute). Set `MOODORA_RATE_LIMIT=false` to turn this off locally.
+
 **Next**
 
-- **Phase 3:** accounts, watchlists, preferences and data deletion. Spring Security is added here.
 - **Phase 4:** emotional profiles for imported titles, ranking (`/ai/recommend`), embeddings and spoiler-free explanations.
 
 ## Principles

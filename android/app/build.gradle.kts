@@ -55,4 +55,5 @@ dependencies {
     implementation(libs.serialization.json)
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
+    implementation(libs.datastore.preferences)
 }

@@ -1,6 +1,7 @@
-import { motion } from 'motion/react'
+import { MotionConfig, motion } from 'motion/react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { useEffect, useRef, useState } from 'react'
+import { useAuthCacheReset, usePreferences, useSession } from '../session'
 
 const NAV = [
   { to: '/', label: 'Home' },
@@ -29,14 +30,22 @@ function useHideOnScroll() {
 export function Layout() {
   const hidden = useHideOnScroll()
   const { pathname } = useLocation()
+  useAuthCacheReset()
+  const { signedIn, user } = useSession()
+  const prefs = usePreferences()
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [pathname])
 
   return (
+    // The account's reduced-motion setting follows the person across devices; otherwise the OS setting applies.
+    <MotionConfig reducedMotion={prefs.data?.reducedMotion ? 'always' : 'user'}>
     <div className="min-h-dvh">
       <header className="mx-auto flex max-w-7xl items-center justify-between px-6 pt-6">
         <NavLink to="/" className="text-sm font-extrabold tracking-[0.35em]">MOODORA</NavLink>
+        {signedIn
+          ? <NavLink to="/profile" className="text-sm text-silver hover:text-ivory">{user ? user.displayName ?? user.username : ''}</NavLink>
+          : pathname !== '/signin' && <NavLink to={`/signin?next=${pathname}`} className="rounded-full border border-white/15 px-4 py-1.5 text-sm font-semibold hover:bg-white/5">Sign in</NavLink>}
       </header>
 
       <motion.main key={pathname} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
@@ -73,5 +82,6 @@ export function Layout() {
         ))}
       </motion.nav>
     </div>
+    </MotionConfig>
   )
 }

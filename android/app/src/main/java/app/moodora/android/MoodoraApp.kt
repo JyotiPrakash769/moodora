@@ -1,8 +1,13 @@
 package app.moodora.android
 
 import android.app.Application
+import app.moodora.android.data.AccountRepository
 import app.moodora.android.data.CatalogRepository
 import app.moodora.android.data.MoodoraApi
+import app.moodora.android.data.TokenStore
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,18 +17,26 @@ import java.util.concurrent.TimeUnit
 
 /** Manual dependency container. Small enough today; Hilt can replace it when the graph grows. */
 class MoodoraApp : Application() {
-    val repository: CatalogRepository by lazy {
-        val json = Json { ignoreUnknownKeys = true; explicitNulls = false }
+    /** Lives as long as the process; used for work that must outlast a screen (e.g. forgetting a revoked token). */
+    val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    val tokens: TokenStore by lazy { TokenStore(this, appScope) }
+
+    private val api: MoodoraApi by lazy {
+        // encodeDefaults: request bodies must send every field (e.g. personalisationEnabled = true), not only changed ones.
+        val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
         val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(50, TimeUnit.SECONDS) // local LLM can take a while on a 4 GB GPU
+            .addInterceptor(tokens.interceptor(appScope))
             .build()
-        val api = Retrofit.Builder()
+        Retrofit.Builder()
             .baseUrl(BuildConfig.API_BASE)
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
             .build()
             .create(MoodoraApi::class.java)
-        CatalogRepository(api)
     }
+
+    val repository: CatalogRepository by lazy { CatalogRepository(api) }
+    val account: AccountRepository by lazy { AccountRepository(api, tokens) }
 }

@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.moodora.android.data.TitleDetail
 import app.moodora.android.ui.components.ErrorState
+import app.moodora.android.ui.components.LibraryActions
 import app.moodora.android.ui.components.LoadingBlock
 import app.moodora.android.ui.components.Poster
 import app.moodora.android.ui.components.countryName
@@ -42,20 +43,20 @@ import app.moodora.android.ui.theme.Violet
 private val SHOWN = listOf("comfort", "romance", "hopefulness", "humour", "sadness", "suspense", "intensity", "inspiration")
 
 @Composable
-fun TitleScreen(vm: TitleViewModel, onBack: () -> Unit) {
+fun TitleScreen(vm: TitleViewModel, library: TitleLibraryViewModel, onBack: () -> Unit, onSignIn: () -> Unit) {
     val state by vm.state.collectAsStateWithLifecycle()
     Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
         TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) { Text("← Back", color = Silver) }
         when (val s = state) {
             Load.Loading -> LoadingBlock()
             is Load.Failed -> ErrorState(s.message) { vm.load() }
-            is Load.Ready -> Detail(s.data)
+            is Load.Ready -> Detail(s.data) { LibraryActions(library, onSignIn) }
         }
     }
 }
 
 @Composable
-private fun Detail(d: TitleDetail) {
+private fun Detail(d: TitleDetail, actions: @Composable () -> Unit) {
     val t = d.summary
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Poster(t, Modifier.width(200.dp).align(Alignment.CenterHorizontally))
@@ -66,6 +67,7 @@ private fun Detail(d: TitleDetail) {
         Text(t.title, style = MaterialTheme.typography.displaySmall)
         if (t.originalTitle != t.title) Text(t.originalTitle, color = Silver, style = MaterialTheme.typography.titleMedium)
         Text(t.genres.joinToString("  ·  ") { it.replace('-', ' ') }, color = Lavender, style = MaterialTheme.typography.labelMedium)
+        actions()
         d.synopsis?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
         val directors = d.people.filter { it.role == "director" || it.role == "creator" }.map { it.name }
         val cast = d.people.filter { it.role == "cast" }.map { it.name }

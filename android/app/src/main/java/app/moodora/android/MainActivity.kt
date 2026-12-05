@@ -40,7 +40,16 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import app.moodora.android.data.AccountRepository
 import app.moodora.android.ui.components.PillNavBar
+import app.moodora.android.ui.screens.LibraryViewModel
+import app.moodora.android.ui.screens.ProfileScreen
+import app.moodora.android.ui.screens.ProfileViewModel
+import app.moodora.android.ui.screens.SignInScreen
+import app.moodora.android.ui.screens.SignInViewModel
+import app.moodora.android.ui.screens.TitleLibraryViewModel
+import app.moodora.android.ui.screens.WatchlistScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.moodora.android.ui.screens.ExploreScreen
 import app.moodora.android.ui.screens.ExploreViewModel
 import app.moodora.android.ui.screens.HomeScreen
@@ -60,16 +69,19 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
-        val repo = (application as MoodoraApp).repository
-        setContent { MoodoraTheme { MoodoraRoot(repo) } }
+        val app = application as MoodoraApp
+        setContent { MoodoraTheme { MoodoraRoot(app.repository, app.account) } }
     }
 }
 
 private const val TRANSITION_MS = 320
 
 @Composable
-private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository) {
+private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, account: AccountRepository) {
     val nav = rememberNavController()
+    // The account's "Reduce motion" setting follows the person across devices.
+    val reducedMotion by account.reducedMotion.collectAsStateWithLifecycle()
+    val ms = if (reducedMotion) 0 else TRANSITION_MS
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     var navVisible by remember { mutableStateOf(true) }
@@ -87,32 +99,44 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository) {
     val exploreGrid = rememberLazyGridState()
     val factory = remember {
         viewModelFactory {
-            initializer { HomeViewModel(repo) }
+            initializer { HomeViewModel(repo, account) }
             initializer { ExploreViewModel(repo) }
             initializer { MoodViewModel(repo) }
+            initializer { LibraryViewModel(account) }
+            initializer { ProfileViewModel(account, repo) }
         }
     }
     val open: (String) -> Unit = { id -> nav.navigate("title/$id") }
+    val signIn: (Boolean) -> Unit = { create -> nav.navigate("signin?create=$create") }
 
     Box(Modifier.fillMaxSize().nestedScroll(scrollWatcher)) {
         NavHost(
             nav, startDestination = "home",
-            enterTransition = { fadeIn(tween(TRANSITION_MS)) + scaleIn(tween(TRANSITION_MS), initialScale = .98f) },
-            exitTransition = { fadeOut(tween(TRANSITION_MS / 2)) },
-            popEnterTransition = { fadeIn(tween(TRANSITION_MS)) },
-            popExitTransition = { fadeOut(tween(TRANSITION_MS / 2)) + scaleOut(tween(TRANSITION_MS), targetScale = .98f) },
+            enterTransition = { fadeIn(tween(ms)) + scaleIn(tween(ms), initialScale = .98f) },
+            exitTransition = { fadeOut(tween(ms / 2)) },
+            popEnterTransition = { fadeIn(tween(ms)) },
+            popExitTransition = { fadeOut(tween(ms / 2)) + scaleOut(tween(ms), targetScale = .98f) },
         ) {
             composable("home") {
                 HomeScreen(viewModel(factory = factory), homeList, open) { nav.navigate("mood") }
             }
             composable("explore") { ExploreScreen(viewModel(factory = factory), exploreGrid, open) }
             composable("mood") { MoodScreen(viewModel(factory = factory), open) }
-            composable("watchlist") { Placeholder("Watchlist", "Save titles and sync them across devices. Arrives with accounts in Phase 3.") }
-            composable("profile") { Placeholder("Profile", "Preferences, privacy controls and data deletion. Arrives with accounts in Phase 3.") }
+            composable("watchlist") { WatchlistScreen(viewModel(factory = factory), open, signIn) }
+            composable("profile") { ProfileScreen(viewModel(factory = factory), signIn) }
+            composable("signin?create={create}") { backStack ->
+                val create = backStack.arguments?.getString("create") == "true"
+                val vm: SignInViewModel = viewModel(factory = viewModelFactory {
+                    initializer { SignInViewModel(account).also { v -> v.edit { it.copy(createAccount = create) } } }
+                })
+                SignInScreen(vm, onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() })
+            }
             composable("title/{id}") { backStack ->
                 val id = backStack.arguments?.getString("id").orEmpty()
                 val vm: TitleViewModel = viewModel(key = "title-$id", factory = viewModelFactory { initializer { TitleViewModel(repo, id) } })
-                TitleScreen(vm) { nav.popBackStack() }
+                val library: TitleLibraryViewModel = viewModel(key = "library-$id",
+                    factory = viewModelFactory { initializer { TitleLibraryViewModel(account, id) } })
+                TitleScreen(vm, library, onBack = { nav.popBackStack() }, onSignIn = { signIn(false) })
             }
         }
 
@@ -132,10 +156,3 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository) {
     }
 }
 
-@Composable
-private fun Placeholder(title: String, body: String) {
-    Column(Modifier.statusBarsPadding().padding(20.dp)) {
-        Text(title, style = MaterialTheme.typography.displaySmall)
-        Text(body, color = Silver, modifier = Modifier.padding(top = 8.dp))
-    }
-}

@@ -7,10 +7,15 @@ spring:
     password: ${MOODORA_DB_PASSWORD:moodora}
   flyway:
     enabled: true
+  mvc:
+    problemdetails:
+      enabled: true
 
 server:
   port: ${PORT:8080}
   shutdown: graceful
+  # Trust X-Forwarded-For from the local reverse proxy (Caddy), so rate limits see the real client.
+  forward-headers-strategy: native
 
 management:
   endpoints:
@@ -23,6 +28,10 @@ moodora:
     allowed-origins: ${MOODORA_CORS_ORIGINS:http://localhost:5173}
   ai-service:
     base-url: ${MOODORA_AI_URL:http://localhost:8000}
+  rate-limit:
+    enabled: ${MOODORA_RATE_LIMIT:true}
+    auth-per-minute: 10
+    ai-per-minute: 20
   ingest:
     # Wikimedia requires a way to reach the operator, e.g. a project URL or a contact page.
     contact: ${MOODORA_CONTACT:}

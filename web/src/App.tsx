@@ -4,7 +4,10 @@ import { Explore } from './pages/Explore'
 import { Home } from './pages/Home'
 import { Mood } from './pages/Mood'
 import { Placeholder } from './pages/Placeholder'
+import { Profile } from './pages/Profile'
+import { SignIn } from './pages/SignIn'
 import { Title } from './pages/Title'
+import { Watchlist } from './pages/Watchlist'
 
 const router = createBrowserRouter([
   {
@@ -14,8 +17,9 @@ const router = createBrowserRouter([
       { path: '/explore', element: <Explore /> },
       { path: '/mood', element: <Mood /> },
       { path: '/title/:id', element: <Title /> },
-      { path: '/watchlist', element: <Placeholder title="Watchlist" body="Save titles and sync them across devices. Arrives with accounts in Phase 3." /> },
-      { path: '/profile', element: <Placeholder title="Profile" body="Preferences, privacy controls and data deletion. Arrives with accounts in Phase 3." /> },
+      { path: '/watchlist', element: <Watchlist /> },
+      { path: '/profile', element: <Profile /> },
+      { path: '/signin', element: <SignIn /> },
       { path: '*', element: <Placeholder title="Lost the plot" body="This page doesn’t exist." /> },
     ],
   },

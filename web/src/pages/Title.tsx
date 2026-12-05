@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { motion } from 'motion/react'
 import { Link, useParams } from 'react-router'
 import { api } from '../api'
+import { LibraryActions } from '../components/LibraryActions'
 import { Poster } from '../components/Poster'
 import { Status } from '../components/Status'
 import { countryName, duration, languageName, typeLabel } from '../format'
@@ -40,6 +41,8 @@ export function Title() {
             ))}
           </div>
         </header>
+
+        <LibraryActions titleId={t.id} />
 
         {synopsis && <p className="max-w-2xl text-lg leading-relaxed text-ivory/90">{synopsis}</p>}
 

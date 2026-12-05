@@ -4,6 +4,7 @@ import { api, type TitleFilter } from '../api'
 import { Orb } from '../components/Orb'
 import { Status } from '../components/Status'
 import { TitleRow } from '../components/TitleCard'
+import { useToken } from '../session'
 
 /** Each row is its own query so the home page scales with the catalogue. */
 const ROWS: { heading: string; filter: TitleFilter }[] = [
@@ -22,6 +23,15 @@ const ROWS: { heading: string; filter: TitleFilter }[] = [
 function Row({ heading, filter }: { heading: string; filter: TitleFilter }) {
   const q = useQuery({ queryKey: ['row', filter], queryFn: () => api.titles({ ...filter, size: 20 }) })
   return <TitleRow heading={heading} items={q.data?.items ?? []} />
+}
+
+/** Shown when signed in with personalisation on; the heading names what it's based on. */
+function ForYouRow() {
+  const token = useToken()
+  const q = useQuery({ queryKey: ['forYou', token], queryFn: () => api.forYou(20), enabled: !!token })
+  if (!q.data?.personalised || !q.data.items.length) return null
+  const because = q.data.because.slice(0, 3).join(', ')
+  return <TitleRow heading={because ? `For you · ${because}` : 'For you'} items={q.data.items} />
 }
 
 export function Home() {
@@ -43,6 +53,7 @@ export function Home() {
         <div className="hidden md:block"><Orb state="idle" size={240} /></div>
       </section>
       <Status query={first} empty="The catalogue is empty." />
+      {first.isSuccess && <ForYouRow />}
       {first.isSuccess && ROWS.map((r) => <Row key={r.heading} {...r} />)}
     </div>
   )

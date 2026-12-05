@@ -61,17 +61,71 @@ export type MoodInterpretation = {
   engine: 'llm' | 'rules'
 }
 
+// ------------------------------------------------------------------ accounts & library (mirror account/, library/)
+
+export type Me = { id: string; username: string; displayName: string | null; createdAt: string }
+export type AuthResponse = { token: string; expiresAt: string; user: Me }
+export type Ending = 'happy' | 'bittersweet' | 'tragic' | 'ambiguous'
+export type Preferences = {
+  personalisationEnabled: boolean
+  saveMoodHistory: boolean
+  preferredLanguages: string[]
+  favouriteCountries: string[]
+  favouriteGenres: string[]
+  endingPreference: Ending | null
+  region: string | null
+  reducedMotion: boolean
+}
+export type Session = { client: string | null; createdAt: string; lastUsedAt: string; current: boolean }
+export type ForYou = { personalised: boolean; because: string[]; items: TitleSummary[] }
+export type ListInfo = { id: string; name: string; isDefault: boolean; count: number }
+export type ListItem = { title: TitleSummary; addedAt: string; watched: boolean; rating: number | null; note: string | null }
+export type ListView = { list: ListInfo; lists: ListInfo[]; items: ListItem[] }
+/** rating is 1–10; shown as five stars with halves. */
+export type TitleState = {
+  inWatchlist: boolean; lists: string[]; watched: boolean; watchedAt: string | null; rating: number | null; note: string | null
+}
+export type WatchedItem = { title: TitleSummary; watchedAt: string; rating: number | null }
+
+// The bearer token lives in localStorage: there are no cookies, so no CSRF surface; React escapes output.
+const TOKEN_KEY = 'moodora.token'
+export const tokenStore = {
+  get: () => localStorage.getItem(TOKEN_KEY),
+  set: (t: string | null) => {
+    if (t) localStorage.setItem(TOKEN_KEY, t)
+    else localStorage.removeItem(TOKEN_KEY)
+    window.dispatchEvent(new Event('moodora:auth'))
+  },
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = tokenStore.get()
   const res = await fetch(`${BASE}/api/v1${path}`, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...init?.headers },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...init?.headers,
+    },
   })
+  if (res.status === 401 && token && !path.startsWith('/auth/')) tokenStore.set(null) // expired or revoked elsewhere
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    throw new Error(body?.detail ?? `Request failed (${res.status})`)
+    throw new ApiError(body?.detail ?? `Request failed (${res.status})`, res.status)
   }
+  if (res.status === 204) return undefined as T
   return res.json() as Promise<T>
 }
+
+const json = (method: string, body?: unknown): RequestInit => ({ method, body: body === undefined ? undefined : JSON.stringify(body) })
 
 export type TitleFilter = {
   type?: string; country?: string; language?: string; genre?: string
@@ -91,4 +145,42 @@ export const api = {
   facets: () => request<Facets>('/facets'),
   interpret: (text: string) =>
     request<MoodInterpretation>('/ai/mood/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
+
+  register: (username: string, password: string, displayName?: string) =>
+    request<AuthResponse>('/auth/register', json('POST', { username, password, displayName, client: 'web' })),
+  login: (username: string, password: string) =>
+    request<AuthResponse>('/auth/login', json('POST', { username, password, client: 'web' })),
+  logout: (everywhere = false) => request<void>(`/auth/logout?everywhere=${everywhere}`, json('POST')),
+
+  me: () => request<Me>('/users/me'),
+  updateMe: (displayName: string) => request<Me>('/users/me', json('PATCH', { displayName })),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    request<void>('/users/me/password', json('POST', { currentPassword, newPassword })),
+  deleteAccount: (password: string) => request<void>('/users/me', json('DELETE', { password })),
+  exportData: () => request<unknown>('/users/me/export'),
+  preferences: () => request<Preferences>('/users/me/preferences'),
+  savePreferences: (p: Preferences) => request<Preferences>('/users/me/preferences', json('PUT', p)),
+  sessions: () => request<Session[]>('/users/me/sessions'),
+  clearMoodHistory: () => request<{ deleted: number }>('/users/me/recommendation-history', json('DELETE')),
+  forYou: (size = 20) => request<ForYou>(`/users/me/for-you?size=${size}`),
+
+  watchlist: (list?: string) => request<ListView>(`/watchlist${list ? `?list=${list}` : ''}`),
+  save: (titleId: string, listId?: string) => request<TitleState>('/watchlist', json('POST', { titleId, listId })),
+  unsave: (titleId: string, listId?: string) =>
+    request<TitleState>(`/watchlist/${titleId}${listId ? `?list=${listId}` : ''}`, json('DELETE')),
+  lists: () => request<ListInfo[]>('/watchlist/lists'),
+  createList: (name: string) => request<ListInfo>('/watchlist/lists', json('POST', { name })),
+  renameList: (id: string, name: string) => request<ListInfo>(`/watchlist/lists/${id}`, json('PATCH', { name })),
+  deleteList: (id: string) => request<void>(`/watchlist/lists/${id}`, json('DELETE')),
+
+  titleState: (id: string) => request<TitleState>(`/library/titles/${id}`),
+  setWatched: (id: string, watched: boolean) =>
+    request<TitleState>(`/library/titles/${id}/watched`, json(watched ? 'PUT' : 'DELETE')),
+  rate: (id: string, rating: number | null) => rating === null
+    ? request<TitleState>(`/library/titles/${id}/rating`, json('DELETE'))
+    : request<TitleState>(`/library/titles/${id}/rating`, json('PUT', { rating })),
+  setNote: (id: string, note: string) => note.trim()
+    ? request<TitleState>(`/library/titles/${id}/note`, json('PUT', { note }))
+    : request<TitleState>(`/library/titles/${id}/note`, json('DELETE')),
+  watched: (page = 1) => request<Page<WatchedItem>>(`/library/watched?page=${page}&size=60`),
 }

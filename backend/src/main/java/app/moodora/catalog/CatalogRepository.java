@@ -101,6 +101,85 @@ public class CatalogRepository {
                 .optional();
     }
 
+    public Optional<Long> internalId(UUID publicId) {
+        return jdbc.sql("SELECT id FROM titles WHERE public_id = :id").param("id", publicId).query(Long.class).optional();
+    }
+
+    /** Summaries keyed by internal id, for joining onto personal data (lists, ratings). */
+    public Map<Long, TitleSummary> byIds(java.util.Collection<Long> ids) {
+        var out = new LinkedHashMap<Long, TitleSummary>();
+        if (ids.isEmpty()) return out;
+        jdbc.sql(SUMMARY_SELECT + " WHERE t.id = ANY(CAST(:ids AS BIGINT[]))").param("ids", ids.toArray(Long[]::new))
+                .query((rs, n) -> Map.entry(rs.getLong("id"), mapSummary(rs, n))).list()
+                .forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
+    }
+
+    /** What a person likes: stated preferences first, then patterns in what they save and rate highly. */
+    public record Taste(List<String> languages, List<String> countries, List<String> genres, List<String> labels) {
+        boolean isEmpty() { return languages.isEmpty() && countries.isEmpty() && genres.isEmpty(); }
+    }
+
+    public Taste taste(long userId, List<String> langs, List<String> countries, List<String> genres) {
+        String liked = """
+                WITH liked AS (
+                    SELECT i.title_id FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = :u
+                    UNION SELECT title_id FROM user_ratings WHERE user_id = :u AND rating >= 7)
+                """;
+        var l = merge(langs, jdbc.sql(liked + """
+                SELECT t.original_language FROM liked JOIN titles t ON t.id = liked.title_id
+                WHERE t.original_language IS NOT NULL GROUP BY 1 HAVING count(*) >= 2 ORDER BY count(*) DESC LIMIT 3
+                """).param("u", userId).query(String.class).list());
+        var c = merge(countries.stream().map(x -> x.toUpperCase(java.util.Locale.ROOT)).toList(), jdbc.sql(liked + """
+                SELECT t.country_code FROM liked JOIN titles t ON t.id = liked.title_id
+                WHERE t.country_code IS NOT NULL GROUP BY 1 HAVING count(*) >= 2 ORDER BY count(*) DESC LIMIT 2
+                """).param("u", userId).query(String.class).list());
+        var g = merge(genres, jdbc.sql(liked + """
+                SELECT g.slug FROM liked JOIN title_genres tg ON tg.title_id = liked.title_id JOIN genres g ON g.id = tg.genre_id
+                GROUP BY 1 HAVING count(*) >= 2 ORDER BY count(*) DESC LIMIT 3
+                """).param("u", userId).query(String.class).list());
+        var labels = new ArrayList<String>();
+        labels.addAll(jdbc.sql("SELECT name FROM languages WHERE code = ANY(CAST(:c AS TEXT[]))")
+                .param("c", l.toArray(String[]::new)).query(String.class).list());
+        labels.addAll(jdbc.sql("SELECT name FROM countries WHERE code::text = ANY(CAST(:c AS TEXT[]))")
+                .param("c", c.toArray(String[]::new)).query(String.class).list());
+        labels.addAll(jdbc.sql("SELECT name FROM genres WHERE slug = ANY(CAST(:c AS TEXT[]))")
+                .param("c", g.toArray(String[]::new)).query(String.class).list());
+        return new Taste(l, c, g, labels);
+    }
+
+    /** Unseen, unsaved titles ranked by how many tastes they match, then popularity. */
+    public List<TitleSummary> forYou(long userId, Taste taste, int limit) {
+        String genreHits = "(SELECT count(*) FROM title_genres tg JOIN genres g ON g.id = tg.genre_id"
+                + " WHERE tg.title_id = t.id AND g.slug = ANY(CAST(:genres AS TEXT[])))";
+        String matches = taste.isEmpty() ? "" : """
+                 AND (t.original_language = ANY(CAST(:langs AS TEXT[])) OR t.country_code::text = ANY(CAST(:ccs AS TEXT[]))
+                      OR %s > 0)""".formatted(genreHits);
+        return jdbc.sql(SUMMARY_SELECT + """
+                WHERE NOT EXISTS (SELECT 1 FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id
+                                  WHERE w.user_id = :u AND i.title_id = t.id)
+                  AND NOT EXISTS (SELECT 1 FROM watch_history h WHERE h.user_id = :u AND h.title_id = t.id)
+                  AND NOT EXISTS (SELECT 1 FROM user_ratings r WHERE r.user_id = :u AND r.title_id = t.id)
+                """ + matches + """
+
+                -- A chosen language or country outweighs fame, so small regional cinemas aren't buried by blockbusters.
+                ORDER BY (CASE WHEN t.original_language = ANY(CAST(:langs AS TEXT[])) THEN 60 ELSE 0 END
+                        + CASE WHEN t.country_code::text = ANY(CAST(:ccs AS TEXT[])) THEN 40 ELSE 0 END
+                        + 15 * %s + 0.5 * t.popularity) DESC, t.id
+                LIMIT :limit
+                """.formatted(genreHits))
+                .param("u", userId).param("langs", taste.languages().toArray(String[]::new))
+                .param("ccs", taste.countries().toArray(String[]::new)).param("genres", taste.genres().toArray(String[]::new))
+                .param("limit", limit)
+                .query(this::mapSummary).list();
+    }
+
+    private static List<String> merge(List<String> stated, List<String> learned) {
+        var out = new java.util.LinkedHashSet<String>(stated);
+        learned.forEach(x -> out.add(x.strip()));
+        return List.copyOf(out);
+    }
+
     public List<String> aliases(long titleId) {
         return jdbc.sql("SELECT alias FROM title_aliases WHERE title_id = :id ORDER BY alias")
                 .param("id", titleId).query(String.class).list();
