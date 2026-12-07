@@ -124,4 +124,4 @@ To test a release build on the emulator against the laptop, build without `-Pmoo
 - [ ] The website loads, search works, and a Mood AI request returns picks.
 - [ ] The Android release build is installed on a real phone and reaches the API over https.
 - [ ] Licences re-checked if any model, data source or dependency changed ([licences.md](licences.md)).
-- [ ] Tag the release: `git tag -a v0.1.0 -m "MOODORA 0.1.0"` and push the tag.
+- [ ] Tag the release: `git tag -a vX.Y.Z -m "MOODORA X.Y.Z"` and push the tag.
