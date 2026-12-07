@@ -1,0 +1,17 @@
+# Production overrides, switched on with SPRING_PROFILES_ACTIVE=prod (see docs/deploy.md).
+# ProductionGuard refuses to start if the database password, CORS origins or rate limits are unsafe.
+server:
+  error:
+    include-stacktrace: never
+    include-message: never
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+logging:
+  level:
+    root: INFO

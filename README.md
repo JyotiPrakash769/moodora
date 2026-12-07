@@ -10,12 +10,14 @@ MOODORA finds stories and points you to authorised services. It never hosts or s
 | Path | What | Stack |
 |---|---|---|
 | `backend/` | Shared API for every client | Java 25, Spring Boot 4.2, JDBC, Flyway |
-| `ai-service/` | VibeAI: mood interpretation, later embeddings and explanations | Python 3.12, FastAPI, Ollama |
+| `ai-service/` | VibeAI: mood interpretation, emotional profiles, explanations, speech to text | Python 3.12, FastAPI, Ollama, Whisper.cpp |
 | `web/` | Website | React 19, Vite, TypeScript, TanStack Query, Tailwind 4, Motion |
 | `android/` | Native Android app | Kotlin, Jetpack Compose, Retrofit, Coil |
-| `docker-compose.yml` | PostgreSQL 17 + pgvector, VibeAI, optional backend + Caddy | Docker |
-| `deploy/Caddyfile` | Reverse proxy for Cloudflare Tunnel | Caddy |
-| `docs/` | API contract, data sources and import guide | |
+| `docker-compose.yml` | PostgreSQL 17 + pgvector, VibeAI, optional backend, Caddy and Cloudflare Tunnel | Docker |
+| `deploy/Caddyfile` | Reverse proxy behind Cloudflare Tunnel: only `/api` is public | Caddy |
+| `docs/` | [API](docs/api.md), [data sources](docs/data-sources.md), [emotional taxonomy](docs/emotional-taxonomy.md), [deployment](docs/deploy.md), [licence review](docs/licences.md) | |
+
+Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md). Found a security problem? See [SECURITY.md](SECURITY.md).
 
 ## Run it locally
 
@@ -38,20 +40,23 @@ cd android; ./gradlew installDebug  # emulator reaches the laptop at 10.0.2.2:80
 To use the local model:
 
 ```powershell
-ollama pull qwen2.5:3b-instruct
+ollama pull qwen3:4b
 ```
 ```powershell
 ollama pull paraphrase-multilingual
 ```
 
-A 3B Q4 model fits in the RTX 3050 Ti's 4 GB of VRAM. Benchmark before you move to anything larger.
+Qwen3 4B (Q4, Apache-2.0) fills the RTX 3050 Ti's 4 GB of VRAM, so the small embedding model runs on the CPU
+(set `VIBEAI_EMBED_GPU=1` on a larger GPU). A mood request takes 3–5 s end to end. Benchmark before you move to
+anything larger, and check the licence of any replacement: Qwen2.5 3B, used until Phase 7, is licensed for
+research and evaluation only.
 
 Voice input uses Whisper.cpp (`base`, multilingual, MIT licence) inside the VibeAI container, on the CPU. The model
 (142 MB) downloads into the `whisper-models` volume the first time the service starts. Set `VIBEAI_WHISPER_MODEL`
 to `small` for better accuracy in languages other than English, at about three times the time per clip.
 
 To embed the catalogue and write AI profiles in the background (embedding all titles takes a few minutes;
-AI profiles take about 12 s each, so all of them take hours and can be run in batches):
+AI profiles take about 5 s each, so all of them take hours and can be run in batches):
 
 ```powershell
 cd backend; $env:MOODORA_ENRICH_JOBS="embeddings,profiles:ai:limit=200"; ./gradlew bootRun
@@ -107,9 +112,16 @@ On a physical phone or through the tunnel, build with your API host:
 - Accessibility: a skip link, labelled rows and headings, posters described for screen readers, results announced as they arrive, and secondary text raised to WCAG AA contrast.
 - Fonts: Manrope and Fraunces (SIL OFL 1.1) are bundled with both apps, so no page asks Google for fonts. The Android licence is in `android/FONTS-OFL.txt`; the web packages carry their own.
 
-**Next**
+**Phase 7 — Release (done).**
 
-- **Phase 7:** release: production builds, configuration and deployment.
+- Deployment at no recurring cost ([docs/deploy.md](docs/deploy.md)): the website on Cloudflare Pages, the API through a Cloudflare Tunnel to this laptop. Only `/api` is public; the database, VibeAI and Ollama never are.
+- A `prod` profile that refuses to start with a default database password, non-https CORS origins or rate limits off, and hides error details.
+- The website ships a content security policy that allows API calls only to its own backend, plus HSTS and long-lived caching for hashed assets.
+- Signed, minified Android release builds that refuse a plain-http API address.
+- Licence review of every model, data source and dependency ([docs/licences.md](docs/licences.md)). The language model moved from Qwen2.5 3B (research-only licence) to Qwen3 4B (Apache-2.0), which is also faster here: about 3–5 s per mood request instead of 6.
+- Contribution guide, code of conduct, security policy, issue forms and CI for all four parts.
+
+**Later** (spec §5.4 and §19): Couple Mode, emotional journeys, more providers and languages, and moving off the laptop when the audience outgrows it.
 
 ## Principles
 
@@ -121,4 +133,4 @@ raw mood text is not stored unless the user opts in. VibeAI never invents plot d
 - Application code: AGPL-3.0.
 - Documentation and the mood taxonomy: CC BY 4.0.
 - Imported data keeps its source licence, recorded in `data_sources`.
-- Check model weights (e.g. Qwen) and voice models separately before you ship them.
+- Model weights have their own licences; the ones in use are listed in [docs/licences.md](docs/licences.md).

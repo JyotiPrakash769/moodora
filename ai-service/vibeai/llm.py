@@ -12,10 +12,16 @@ from .schema import EMOTIONS, MoodInterpretation, TitleFacts
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://localhost:11434")
 log = logging.getLogger("uvicorn.error")
-MODEL = os.getenv("VIBEAI_MODEL", "qwen2.5:3b-instruct")
+# Qwen3 4B: Apache-2.0. (Qwen2.5 3B, used until Phase 7, is under a research-only licence.)
+MODEL = os.getenv("VIBEAI_MODEL", "qwen3:4b")
+# Qwen3 "thinks" before answering by default, which costs seconds and adds nothing to short JSON answers.
+THINK = {"think": False} if MODEL.startswith("qwen3") else {}
 EMBED_MODEL = os.getenv("VIBEAI_EMBED_MODEL", "paraphrase-multilingual")
 # Loading a model takes tens of seconds on a laptop GPU; keep both warm between requests.
 KEEP_ALIVE = os.getenv("VIBEAI_KEEP_ALIVE", "30m")
+# On a 4 GB GPU the chat model needs all of it; the small embedding model runs on the CPU instead, so the two
+# never evict each other (a reload costs seconds on every request). VIBEAI_EMBED_GPU=1 puts it back on the GPU.
+EMBED_OPTIONS = {} if os.getenv("VIBEAI_EMBED_GPU") == "1" else {"num_gpu": 0}
 
 SYSTEM = """You are VibeAI, the interpretation step of an entertainment recommender.
 Convert the user's message into JSON with exactly these keys:
@@ -24,7 +30,8 @@ countries (ISO-3166 alpha-2 list), languages (ISO-639-1 list), intensity (low|mo
 ending (happy|bittersweet|tragic|ambiguous|any), avoid (list), spoilers (bool), clarification (string|null).
 Rules: current_mood is how they feel now; desired_mood is how they want to feel afterwards — never assume
 they are the same, and never assume a sad person wants something cheerful. Use null when not stated.
-Only set clarification if the request is too vague to recommend anything. Do not diagnose anyone.
+clarification is one short question for the user, only when the request is too vague to recommend anything;
+otherwise null. Never put notes or reasoning in it. Do not diagnose anyone.
 Output JSON only."""
 
 
@@ -33,6 +40,7 @@ async def interpret(text: str, timeout: float = 30.0) -> MoodInterpretation | No
     payload = {
         "model": MODEL,
         "format": "json",
+        **THINK,
         "stream": False,
         "options": {"temperature": 0.1},
         "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": text}],
@@ -51,6 +59,7 @@ async def _chat(system: str, user: str, timeout: float, temperature: float, max_
     payload = {
         "model": MODEL,
         "format": "json",
+        **THINK,
         "stream": False,
         "keep_alive": KEEP_ALIVE,
         "options": {"temperature": temperature, "num_predict": max_tokens},
@@ -71,7 +80,8 @@ async def _chat(system: str, user: str, timeout: float, temperature: float, max_
 async def embed(texts: list[str], timeout: float = 90.0) -> list[list[float]] | None:
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            r = await client.post(f"{OLLAMA_URL}/api/embed", json={"model": EMBED_MODEL, "input": texts, "keep_alive": KEEP_ALIVE})
+            r = await client.post(f"{OLLAMA_URL}/api/embed", json={"model": EMBED_MODEL, "input": texts, "keep_alive": KEEP_ALIVE,
+                                                                    "options": EMBED_OPTIONS})
             r.raise_for_status()
             vectors = r.json()["embeddings"]
         return vectors if len(vectors) == len(texts) else None

@@ -59,3 +59,11 @@ def test_show_me_is_not_a_tv_show():
     assert ground(invented, text).content_type == "any"
     assert by_rules(text).content_type == "any"
     assert by_rules("a funny show to unwind").content_type == "series"
+
+
+def test_notes_in_clarification_are_never_shown():
+    text = "hmm, not sure"
+    model = MoodInterpretation(clarification="User gave nothing to go on; leaving fields null.", engine="llm")
+    m = combine(model, by_rules(text), text)
+    assert m.clarification and m.clarification.endswith("?")
+    assert "User" not in m.clarification

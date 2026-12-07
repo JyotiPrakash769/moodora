@@ -109,4 +109,7 @@ def combine(model: MoodInterpretation, rules: MoodInterpretation, text: str = ""
     # Only ask a question when neither reading found anything to go on.
     if merged.clarification and (merged.desired_mood or merged.genres or merged.content_type != "any"):
         merged.clarification = None
+    # Some models use the field for notes to themselves; only a question is ever shown to the person.
+    if merged.clarification and not merged.clarification.rstrip().endswith("?"):
+        merged.clarification = rules.clarification
     return merged

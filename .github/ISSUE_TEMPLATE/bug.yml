@@ -1,0 +1,34 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems go through the Security tab, not here** (see SECURITY.md).
+        Please don't paste personal mood history, account details or tokens.
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [Website, Android app, Mood AI / recommendations, Backend / API, Self-hosting / deployment, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. Open Mood AI\n2. Type …\n3. …"
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Device, browser or OS
+      placeholder: Pixel 8, Android 16 / Firefox 140 on Windows 11

@@ -1,0 +1,21 @@
+name: A title feels wrong
+description: The emotional profile or a recommendation doesn't match how a title feels
+labels: [taxonomy]
+body:
+  - type: input
+    id: title
+    attributes:
+      label: Title and year
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What feels off?
+      description: For example "comfort 8 is far too high for this". No spoilers, please.
+    validations:
+      required: true
+  - type: input
+    id: request
+    attributes:
+      label: The Mood AI request that surfaced it (optional)

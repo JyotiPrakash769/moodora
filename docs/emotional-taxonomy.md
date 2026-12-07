@@ -108,6 +108,7 @@ title in the list. A rejected note leaves the instant one in place.
 
 ## Model choices
 
-- Interpretation, profiles and notes: `qwen2.5:3b-instruct` (Q4) through Ollama. It fits in 4 GB of VRAM.
-- Embeddings: `paraphrase-multilingual` (768 dimensions), so requests and synopses in different
+- Interpretation, profiles and notes: `qwen3:4b` (Q4, Apache-2.0) through Ollama, with its thinking mode off. It
+  fills 4 GB of VRAM, so the embedding model runs on the CPU.
+- Embeddings: `paraphrase-multilingual` (768 dimensions, Apache-2.0), so requests and synopses in different
   languages share one space.

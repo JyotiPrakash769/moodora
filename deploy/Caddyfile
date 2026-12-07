@@ -1,7 +1,16 @@
-# Cloudflare Tunnel points at this Caddy, which only forwards the public API.
-# The AI service, database and actuator stay private.
+# Cloudflare Tunnel (the cloudflared service) points at this Caddy, which forwards only the public API.
+# The AI service, database and actuator stay private. TLS ends at Cloudflare's edge; the tunnel itself is
+# an outbound, encrypted connection, so no port on this machine is opened to the internet.
 :80 {
 	encode zstd gzip
+	# Voice clips are the largest request (2 MB WAV); refuse anything much bigger before it reaches Java.
+	request_body {
+		max_size 3MB
+	}
+	@health path /actuator/health
+	handle @health {
+		reverse_proxy backend:8080
+	}
 	@api path /api/*
 	handle @api {
 		reverse_proxy backend:8080
@@ -11,7 +20,10 @@
 	}
 	header {
 		-Server
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff
 		Referrer-Policy no-referrer
+		X-Frame-Options DENY
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
 	}
 }

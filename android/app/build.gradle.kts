@@ -1,8 +1,22 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
+
+// Release signing comes from android/keystore.properties, which is never committed (see docs/deploy.md):
+//   storeFile=/absolute/path/to/moodora-release.jks
+//   storePassword=…
+//   keyAlias=moodora
+//   keyPassword=…
+val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists() }
+    ?.let { file -> Properties().apply { file.inputStream().use { load(it) } } }
+
+// The API address built into the app. The emulator reaches the laptop at 10.0.2.2; a release for real phones
+// must use the public https address:  ./gradlew assembleRelease -PmoodoraApi=https://api.example.com/
+val apiBase = (project.findProperty("moodoraApi") as String?) ?: "http://10.0.2.2:8080/"
 
 android {
     namespace = "app.moodora.android"
@@ -16,14 +30,23 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
-        // Emulator reaches the laptop's backend at 10.0.2.2. Override for a device/tunnel:
-        //   ./gradlew assembleDebug -PmoodoraApi=https://api.example.com/
-        val api = (project.findProperty("moodoraApi") as String?) ?: "http://10.0.2.2:8080/"
-        buildConfigField("String", "API_BASE", "\"$api\"")
+        buildConfigField("String", "API_BASE", "\"$apiBase\"")
+    }
+
+    signingConfigs {
+        if (keystoreProps != null) {
+            create("release") {
+                storeFile = file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
+            }
+        }
     }
 
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -56,4 +79,12 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.coil.network)
     implementation(libs.datastore.preferences)
+}
+
+// A release build must not talk to the backend over plain http, except the emulator's own address for testing.
+gradle.taskGraph.whenReady {
+    val releasing = allTasks.any { it.project == project && it.name.contains("Release") }
+    if (releasing && !apiBase.startsWith("https://") && !apiBase.startsWith("http://10.0.2.2")) {
+        throw GradleException("Release builds need -PmoodoraApi=https://…  (got $apiBase)")
+    }
 }
