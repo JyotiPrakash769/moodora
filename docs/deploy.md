@@ -44,6 +44,19 @@ Below, `api.example.com` stands for your API address and `moodora.pages.dev` for
 6. Check it: `https://api.example.com/actuator/health` should answer `{"status":"UP"}`, and
    `https://api.example.com/api/v1/meta` the API's details.
 
+### Without a domain: a quick tunnel
+
+To try MOODORA live before you have a domain, leave `CLOUDFLARE_TUNNEL_TOKEN` empty and start:
+
+```powershell
+docker compose --profile full --profile quick up -d --build
+docker logs moodora-cloudflared-quick-1 2>&1 | Select-String trycloudflare.com
+```
+
+The log shows the API's address, `https://<random-words>.trycloudflare.com`. It needs no Cloudflare account, but
+**it changes whenever the `cloudflared-quick` container restarts** (including a reboot). Each time, set the new
+address as `VITE_API_BASE` in Pages and redeploy the website. Don't build the Android release against it.
+
 `restart: unless-stopped` brings the stack back after a reboot once Docker Desktop starts. In Docker Desktop's
 settings, turn on **Start Docker Desktop when you sign in**.
 

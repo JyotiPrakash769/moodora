@@ -2,6 +2,7 @@
 #   docker compose up -d                   database and VibeAI only (run the backend with Gradle)
 #   docker compose --profile full up -d    everything locally, API on http://localhost:8081
 #   docker compose --profile public up -d  everything, plus the tunnel that serves the public API (docs/deploy.md)
+#   docker compose --profile full --profile quick up -d   everything, behind a temporary trycloudflare.com address
 # Ollama runs natively on the host (GPU access is simpler that way) — see README.
 name: moodora
 
@@ -62,6 +63,16 @@ services:
     command: tunnel --no-autoupdate run
     environment:
       TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    depends_on: [caddy]
+
+  # No Cloudflare account or domain needed: publishes Caddy at a random https://<words>.trycloudflare.com address,
+  # printed in this service's logs. The address changes every time it restarts, so it suits trying things out,
+  # not the Android release. Start with: docker compose --profile quick up -d
+  cloudflared-quick:
+    image: cloudflare/cloudflared:latest
+    profiles: [quick]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://caddy:80
     depends_on: [caddy]
 
 volumes:
