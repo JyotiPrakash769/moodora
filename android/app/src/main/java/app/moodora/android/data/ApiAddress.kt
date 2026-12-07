@@ -35,46 +35,61 @@ class ApiAddress(context: Context, builtIn: String, private val configUrl: Strin
     @Volatile var current: HttpUrl = prefs.getString(KEY, null)?.let(::accept) ?: builtIn.toHttpUrl()
         private set
     @Volatile private var lastLookup = 0L
+    /** Set once the first lookup of this run has finished, so requests started meanwhile wait for it. */
+    @Volatile private var looked = false
 
     private fun accept(s: String): HttpUrl? = s.trim().toHttpUrlOrNull()?.takeIf { it.isHttps || allowHttp }
 
-    /** Looks the address up; true if it changed. Runs on OkHttp's threads, never the main one. */
+    /** Looks the address up, at most every 30 s, updating [current]. Runs on OkHttp's threads, never the main one. */
     @Synchronized
-    fun refresh(): Boolean {
-        val url = configUrl?.takeIf { it.isNotBlank() } ?: return false
-        val now = SystemClock.elapsedRealtime()
-        if (lastLookup != 0L && now - lastLookup < MIN_GAP_MS) return false
-        lastLookup = now
-        val found = runCatching {
-            lookups.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { r ->
-                if (!r.isSuccessful) null
-                else Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["apiBase"]?.jsonPrimitive?.content
+    fun refresh() {
+        try {
+            val url = configUrl?.takeIf { it.isNotBlank() } ?: return
+            val now = SystemClock.elapsedRealtime()
+            if (lastLookup != 0L && now - lastLookup < MIN_GAP_MS) return
+            lastLookup = now
+            val found = runCatching {
+                lookups.newCall(Request.Builder().url(url).header("Cache-Control", "no-cache").build()).execute().use { r ->
+                    if (!r.isSuccessful) null
+                    else Json.parseToJsonElement(r.body?.string().orEmpty()).jsonObject["apiBase"]?.jsonPrimitive?.content
+                }
+            }.getOrNull()?.let(::accept) ?: return
+            if (found != current) {
+                current = found
+                prefs.edit().putString(KEY, found.toString()).apply()
             }
-        }.getOrNull()?.let(::accept) ?: return false
-        if (found == current) return false
-        current = found
-        prefs.edit().putString(KEY, found.toString()).apply()
-        return true
-    }
-
-    private fun Request.toCurrent(): Request {
-        val base = current
-        return newBuilder().url(url.newBuilder().scheme(base.scheme).host(base.host).port(base.port).build()).build()
-    }
-
-    /** Sends every request to [current]; when the API can't be reached there, looks again and retries once. */
-    val interceptor = Interceptor { chain ->
-        if (lastLookup == 0L) refresh() // first request of this run
-        val request = chain.request()
-        val response = try {
-            chain.proceed(request.toCurrent())
-        } catch (e: IOException) {
-            if (refresh()) return@Interceptor chain.proceed(request.toCurrent()) else throw e
+        } finally {
+            looked = true
         }
-        if (response.code in GONE && refresh()) {
-            response.close()
-            chain.proceed(request.toCurrent())
-        } else response
+    }
+
+    private fun Request.to(base: HttpUrl): Request =
+        newBuilder().url(url.newBuilder().scheme(base.scheme).host(base.host).port(base.port).build()).build()
+
+    /**
+     * Sends every request to [current]. When the API can't be reached there, looks the address up again and retries
+     * once if it is now somewhere else (perhaps found by another request meanwhile).
+     */
+    val interceptor = Interceptor { chain ->
+        if (!looked) refresh() // the first lookup of this run; concurrent requests wait on the lock
+        val request = chain.request()
+        val used = current
+        val response = try {
+            chain.proceed(request.to(used))
+        } catch (e: IOException) {
+            refresh()
+            val now = current
+            if (now != used) return@Interceptor chain.proceed(request.to(now)) else throw e
+        }
+        if (response.code in GONE) {
+            refresh()
+            val now = current
+            if (now != used) {
+                response.close()
+                return@Interceptor chain.proceed(request.to(now))
+            }
+        }
+        response
     }
 
     private companion object {

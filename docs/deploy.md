@@ -55,7 +55,8 @@ docker logs moodora-cloudflared-quick-1 2>&1 | Select-String trycloudflare.com
 
 The log shows the API's address, `https://<random-words>.trycloudflare.com`. It needs no Cloudflare account, but
 **it changes whenever the `cloudflared-quick` container restarts** (including a reboot). Each time, set the new
-address as `VITE_API_BASE` in Pages and redeploy the website. Don't build the Android release against it.
+address as `VITE_API_BASE` in Pages and redeploy the website. Android releases built with `-PmoodoraConfig` (below)
+pick up the new address from the website on their own.
 
 `restart: unless-stopped` brings the stack back after a reboot once Docker Desktop starts. In Docker Desktop's
 settings, turn on **Start Docker Desktop when you sign in**.
@@ -118,6 +119,14 @@ Release builds are minified with R8, signed with your own key, and refuse a plai
 
    ```powershell
    cd android; ./gradlew assembleRelease -PmoodoraApi=https://api.example.com/
+   ```
+
+   To let installed apps follow the API when it moves, also pass the website's config file. The website build
+   writes `app-config.json` from `VITE_API_BASE`; the app reads it at startup, remembers it, and reads it again
+   when the API stops answering. `-PmoodoraApi` is then only the address used until the first lookup:
+
+   ```powershell
+   ./gradlew assembleRelease -PmoodoraApi=https://api.example.com/ -PmoodoraConfig=https://moodora.pages.dev/app-config.json
    ```
 
    The APK is `android/app/build/outputs/apk/release/app-release.apk`. Use `bundleRelease` instead for an
