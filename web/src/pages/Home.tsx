@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { api, type TitleFilter } from '../api'
 import { Orb } from '../components/Orb'
+import { RowSkeleton } from '../components/Skeleton'
 import { Status } from '../components/Status'
 import { TitleRow } from '../components/TitleCard'
 import { useToken } from '../session'
@@ -22,6 +23,7 @@ const ROWS: { heading: string; filter: TitleFilter }[] = [
 
 function Row({ heading, filter }: { heading: string; filter: TitleFilter }) {
   const q = useQuery({ queryKey: ['row', filter], queryFn: () => api.titles({ ...filter, size: 20 }) })
+  if (q.isPending) return <RowSkeleton label={`Loading ${heading}`} />
   return <TitleRow heading={heading} items={q.data?.items ?? []} />
 }
 
@@ -68,7 +70,7 @@ export function Home() {
         </div>
         <div className="hidden md:block"><Orb state="idle" size={240} /></div>
       </section>
-      <Status query={first} empty="The catalogue is empty." />
+      <Status query={first} empty="The catalogue is empty." loading={<div className="space-y-14"><RowSkeleton /><RowSkeleton /></div>} />
       {first.isSuccess && <ForYouRow />}
       {first.isSuccess && <FeelsLikeRow />}
       {first.isSuccess && ROWS.slice(0, 1).map((r) => <Row key={r.heading} {...r} />)}

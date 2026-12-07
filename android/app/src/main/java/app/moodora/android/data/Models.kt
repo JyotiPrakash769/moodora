@@ -18,6 +18,8 @@ data class TitleSummary(
     val episodeCount: Int? = null,
     val posterUrl: String? = null,
     val endingTone: String? = null,
+    /** Card-sized rendition of the same artwork, where the provider offers one. */
+    val posterThumbUrl: String? = null,
 )
 
 @Serializable

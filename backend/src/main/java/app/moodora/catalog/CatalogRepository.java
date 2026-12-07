@@ -280,7 +280,8 @@ public class CatalogRepository {
                 rs.getObject("runtime_minutes", Integer.class),
                 rs.getObject("episode_count", Integer.class),
                 rs.getString("poster_url"),
-                rs.getString("ending_tone"));
+                rs.getString("ending_tone"),
+                Posters.thumb(rs.getString("poster_url")));
     }
 
     private static List<String> strings(Array a) throws SQLException {

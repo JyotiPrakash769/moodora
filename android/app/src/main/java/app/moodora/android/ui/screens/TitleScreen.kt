@@ -1,5 +1,6 @@
 package app.moodora.android.ui.screens
 
+import app.moodora.android.ui.components.DetailSkeleton
 import app.moodora.android.ui.components.TitleRow
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -57,7 +58,7 @@ fun TitleScreen(vm: TitleViewModel, library: TitleLibraryViewModel, onBack: () -
     Column(Modifier.statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 140.dp)) {
         TextButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) { Text("← Back", color = Silver) }
         when (val s = state) {
-            Load.Loading -> LoadingBlock()
+            Load.Loading -> DetailSkeleton()
             is Load.Failed -> ErrorState(s.message) { vm.load() }
             is Load.Ready -> {
                 Detail(s.data) { LibraryActions(library, onSignIn) }
@@ -77,7 +78,7 @@ fun TitleScreen(vm: TitleViewModel, library: TitleLibraryViewModel, onBack: () -
 private fun Detail(d: TitleDetail, actions: @Composable () -> Unit) {
     val t = d.summary
     Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Poster(t, Modifier.width(200.dp).align(Alignment.CenterHorizontally))
+        Poster(t, Modifier.width(200.dp).align(Alignment.CenterHorizontally), full = true)
         Text(listOfNotNull(t.year?.toString(), countryName(t.country), languageName(t.language),
             t.runtimeMinutes?.let { "${it / 60}h ${it % 60}m" } ?: t.episodeCount?.let { "$it episodes" },
             d.episodeMinutes?.let { "$it min episodes" })

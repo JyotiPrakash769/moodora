@@ -19,9 +19,11 @@ public final class CatalogDtos {
             List<String> genres,
             Integer runtimeMinutes,
             Integer episodeCount,
-            /** Only present when the supplying provider's terms allow display. */
+            /** Only present when the supplying provider's terms allow display. Full size: for detail pages. */
             String posterUrl,
-            String endingTone) {}
+            String endingTone,
+            /** The same artwork at card size (about 210 px wide) where the provider offers one; for rows and grids. */
+            String posterThumbUrl) {}
 
     public record EmotionalProfile(
             Map<String, Integer> scores,

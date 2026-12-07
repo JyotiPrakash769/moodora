@@ -1,5 +1,6 @@
 package app.moodora.android.ui.screens
 
+import app.moodora.android.ui.components.CardSkeleton
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,7 +97,7 @@ private fun Library(vm: LibraryViewModel, onOpen: (String) -> Unit) {
             }
         }
         when {
-            s.loading && s.entries.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { LoadingBlock() }
+            s.loading && s.entries.isEmpty() -> items(6) { CardSkeleton() }
             s.error != null && s.entries.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(s.error!!) { vm.refresh() } }
             s.entries.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(when (s.tab) {

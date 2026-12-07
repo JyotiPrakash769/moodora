@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router'
 import { api } from '../api'
 import { LibraryActions } from '../components/LibraryActions'
 import { Poster } from '../components/Poster'
+import { DetailSkeleton } from '../components/Skeleton'
 import { Status } from '../components/Status'
 import { TitleRow } from '../components/TitleCard'
 import { countryName, duration, languageName, typeLabel } from '../format'
@@ -14,15 +15,15 @@ const SHOWN = ['comfort', 'romance', 'hopefulness', 'humour', 'sadness', 'suspen
 export function Title() {
   const { id = '' } = useParams()
   const q = useQuery({ queryKey: ['title', id], queryFn: () => api.title(id) })
-  if (!q.data) return <Status query={q} />
+  if (!q.data) return <Status query={q} loading={<DetailSkeleton />} />
   const { summary: t, synopsis, aliases, emotionalProfile: ep, people, sources, episodeMinutes } = q.data
   const directors = people.filter((p) => p.role === 'director' || p.role === 'creator')
   const cast = people.filter((p) => p.role === 'cast')
 
   return (
     <article className="grid gap-10 md:grid-cols-[280px_1fr]">
-      <div className="overflow-hidden rounded-3xl ring-1 ring-white/5">
-        <Poster t={t} className="aspect-[2/3] w-full" />
+      <div className="mx-auto w-full max-w-[260px] self-start overflow-hidden rounded-3xl ring-1 ring-white/5 md:max-w-none">
+        <Poster t={t} size="full" eager className="aspect-[2/3] w-full" />
       </div>
       <div className="min-w-0 space-y-8">
         <header className="space-y-3">
@@ -33,7 +34,7 @@ export function Title() {
           </p>
           <h1 className="font-serif text-4xl md:text-5xl">{t.title}</h1>
           {t.originalTitle !== t.title && <p className="text-lg text-silver">{t.originalTitle}</p>}
-          {aliases.length > 0 && <p className="text-xs text-silver/70">Also known as {aliases.join(', ')}</p>}
+          {aliases.length > 0 && <p className="text-xs text-silver">Also known as {aliases.join(', ')}</p>}
           <div className="flex flex-wrap gap-2 pt-1">
             {t.genres.map((g) => (
               <Link key={g} to={`/explore?genre=${g}`}
@@ -88,7 +89,7 @@ export function Title() {
         </section>
 
         {sources.length > 0 && (
-          <p className="max-w-2xl text-xs leading-relaxed text-silver/70">
+          <p className="max-w-2xl text-xs leading-relaxed text-silver">
             Data from{' '}
             {sources.map((s, i) => (
               <span key={s.name}>

@@ -1,5 +1,6 @@
 package app.moodora.android.ui.screens
 
+import app.moodora.android.ui.components.RowSkeleton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +67,7 @@ fun HomeScreen(vm: HomeViewModel, listState: LazyListState, onOpen: (String) -> 
             }
         }
         when (val s = state) {
-            Load.Loading -> item { LoadingBlock() }
+            Load.Loading -> items(3) { RowSkeleton() }
             is Load.Failed -> item { ErrorState(s.message) { vm.load() } }
             is Load.Ready -> {
                 forYou?.let { f ->

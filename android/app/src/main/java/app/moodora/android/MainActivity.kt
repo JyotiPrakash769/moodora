@@ -58,6 +58,10 @@ import app.moodora.android.ui.screens.MoodScreen
 import app.moodora.android.ui.screens.MoodViewModel
 import app.moodora.android.ui.screens.TitleScreen
 import app.moodora.android.ui.screens.TitleViewModel
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import app.moodora.android.ui.theme.LocalReduceMotion
 import app.moodora.android.ui.theme.MoodoraTheme
 import app.moodora.android.ui.theme.Silver
 
@@ -70,18 +74,23 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val app = application as MoodoraApp
-        setContent { MoodoraTheme { MoodoraRoot(app.repository, app.account) } }
+        setContent {
+            // The account's "Reduce motion" setting follows the person across devices; the phone's own setting also counts.
+            val reducedMotion by app.account.reducedMotion.collectAsStateWithLifecycle()
+            MoodoraTheme(reduceMotion = reducedMotion) { MoodoraRoot(app.repository, app.account) }
+        }
     }
 }
 
 private const val TRANSITION_MS = 320
 
+private fun push(ms: Int) = slideInHorizontally(tween(ms, easing = FastOutSlowInEasing)) { it / 3 } + fadeIn(tween(ms))
+private fun pop(ms: Int) = slideOutHorizontally(tween(ms, easing = FastOutSlowInEasing)) { it / 3 } + fadeOut(tween(ms / 2))
+
 @Composable
 private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, account: AccountRepository) {
     val nav = rememberNavController()
-    // The account's "Reduce motion" setting follows the person across devices.
-    val reducedMotion by account.reducedMotion.collectAsStateWithLifecycle()
-    val ms = if (reducedMotion) 0 else TRANSITION_MS
+    val ms = if (LocalReduceMotion.current) 0 else TRANSITION_MS
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     var navVisible by remember { mutableStateOf(true) }
@@ -124,14 +133,15 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
             composable("mood") { MoodScreen(viewModel(factory = factory), open) { signIn(false) } }
             composable("watchlist") { WatchlistScreen(viewModel(factory = factory), open, signIn) }
             composable("profile") { ProfileScreen(viewModel(factory = factory), signIn) }
-            composable("signin?create={create}") { backStack ->
+            // Detail pages slide in over the tab they came from, and back out the same way (predictive back follows).
+            composable("signin?create={create}", enterTransition = { push(ms) }, popExitTransition = { pop(ms) }) { backStack ->
                 val create = backStack.arguments?.getString("create") == "true"
                 val vm: SignInViewModel = viewModel(factory = viewModelFactory {
                     initializer { SignInViewModel(account).also { v -> v.edit { it.copy(createAccount = create) } } }
                 })
                 SignInScreen(vm, onBack = { nav.popBackStack() }, onDone = { nav.popBackStack() })
             }
-            composable("title/{id}") { backStack ->
+            composable("title/{id}", enterTransition = { push(ms) }, popExitTransition = { pop(ms) }) { backStack ->
                 val id = backStack.arguments?.getString("id").orEmpty()
                 val vm: TitleViewModel = viewModel(key = "title-$id", factory = viewModelFactory { initializer { TitleViewModel(repo, id) } })
                 val library: TitleLibraryViewModel = viewModel(key = "library-$id",

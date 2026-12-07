@@ -1,5 +1,7 @@
 package app.moodora.android.ui.screens
 
+import androidx.compose.foundation.layout.height
+import app.moodora.android.ui.components.shimmer
 import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -195,6 +197,19 @@ fun MoodScreen(vm: MoodViewModel, onOpen: (String) -> Unit, onSignIn: () -> Unit
             if (s.error) {
                 Text("VibeAI is offline right now. It runs on the MOODORA server, which may be asleep. Try again shortly.",
                     color = Silver, textAlign = TextAlign.Center)
+            }
+            if (s.thinking) {
+                repeat(3) {
+                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Graphite.copy(.5f)).padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(Modifier.width(96.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(16.dp)).shimmer())
+                        Column(Modifier.weight(1f).padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Box(Modifier.fillMaxWidth(.6f).height(20.dp).clip(RoundedCornerShape(10.dp)).shimmer())
+                            Box(Modifier.fillMaxWidth(.4f).height(14.dp).clip(RoundedCornerShape(7.dp)).shimmer())
+                            Box(Modifier.fillMaxWidth(.9f).height(14.dp).clip(RoundedCornerShape(7.dp)).shimmer())
+                        }
+                    }
+                }
             }
             if (r != null && !s.clarifying) {
                 r.note?.let { Text(it, color = Silver, textAlign = TextAlign.Center) }

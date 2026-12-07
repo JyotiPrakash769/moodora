@@ -29,9 +29,9 @@ export function TitleCard({ t, index = 0 }: { t: TitleSummary; index?: number })
 export function TitleRow({ heading, items }: { heading: string; items: TitleSummary[] }) {
   if (!items.length) return null
   return (
-    <section className="space-y-4">
+    <section className="space-y-4" aria-label={heading}>
       <h2 className="text-lg font-semibold tracking-tight">{heading}</h2>
-      <div className="no-scrollbar -mx-6 flex snap-x gap-4 overflow-x-auto px-6 pb-2">
+      <div className="no-scrollbar -mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:scroll-px-6 sm:px-6">
         {items.map((t, i) => (
           <div key={t.id} className="w-36 shrink-0 snap-start sm:w-44">
             <TitleCard t={t} index={i} />

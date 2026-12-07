@@ -1,6 +1,6 @@
 # MOODORA API v1
 
-Base path: `/api/v1`. `posterUrl` is present only when the supplying provider allows display. JSON throughout. Errors use RFC 9457 problem details (`{ "status", "detail" }`).
+Base path: `/api/v1`. `posterUrl` is present only when the supplying provider allows display; `posterThumbUrl` is a card-sized rendition of the same image (or the same URL when the provider offers none), for lists and rows. JSON throughout. Errors use RFC 9457 problem details (`{ "status", "detail" }`).
 The website and Android app use exactly these contracts (`web/src/api.ts`, `android/.../data/Models.kt`).
 
 ## Implemented

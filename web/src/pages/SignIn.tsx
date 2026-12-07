@@ -5,7 +5,7 @@ import { useNavigate, useSearchParams } from 'react-router'
 import { api, tokenStore } from '../api'
 
 export const field = `w-full rounded-2xl border border-white/10 bg-graphite px-4 py-3 text-ivory
-  placeholder:text-silver/60 focus:border-lavender/60 focus:outline-none`
+  placeholder:text-silver/90 focus:border-lavender/60 focus:outline-none`
 
 export function SignIn() {
   const [params] = useSearchParams()
@@ -58,7 +58,7 @@ export function SignIn() {
           {mode === 'up' && (
             <motion.label initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }}
               exit={{ opacity: 0, height: 0 }} className="block space-y-1.5 overflow-hidden">
-              <span className="text-sm text-silver">Display name <span className="text-silver/60">(optional)</span></span>
+              <span className="text-sm text-silver">Display name <span className="text-silver">(optional)</span></span>
               <input className={field} value={displayName} onChange={(e) => setDisplayName(e.target.value)} maxLength={60} />
             </motion.label>
           )}
@@ -67,7 +67,7 @@ export function SignIn() {
           <span className="text-sm text-silver">Password</span>
           <input className={field} type="password" value={password} onChange={(e) => setPassword(e.target.value)} required
             autoComplete={mode === 'in' ? 'current-password' : 'new-password'} minLength={mode === 'up' ? 8 : 1} maxLength={128} />
-          {mode === 'up' && <span className="text-xs text-silver/70">At least 8 characters. A short phrase works well.</span>}
+          {mode === 'up' && <span className="text-xs text-silver">At least 8 characters. A short phrase works well.</span>}
         </label>
 
         {submit.isError && <p role="alert" className="text-sm text-rose-300">{submit.error.message}</p>}

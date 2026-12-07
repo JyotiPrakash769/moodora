@@ -98,9 +98,18 @@ On a physical phone or through the tunnel, build with your API host:
 - Time-aware picks ("I have 90 minutes"), and hidden gems both on request ("something underrated") and as a home row.
 - A "Because you enjoyed …" home row of titles that feel like the one you most recently liked, saved or rated highly.
 
+**Phase 6 — Polish (done).**
+
+- Posters: cards load a card-sized rendition (`posterThumbUrl`), detail pages the full image. Each poster fades in over its placeholder, and a missing or broken image shows the title instead.
+- Loading states are skeletons shaped like the content they stand for; error states and an app-wide error page offer a retry or a way home.
+- Navigation: sliding transitions between screens on Android, scroll position kept on back and forward on the web, and a bottom bar that fits a 375 px phone.
+- Reduced motion: the account setting, the phone's "Remove animations" or the browser's reduced-motion preference turns off transitions, shimmer and hover scaling.
+- Accessibility: a skip link, labelled rows and headings, posters described for screen readers, results announced as they arrive, and secondary text raised to WCAG AA contrast.
+- Fonts: Manrope and Fraunces (SIL OFL 1.1) are bundled with both apps, so no page asks Google for fonts. The Android licence is in `android/FONTS-OFL.txt`; the web packages carry their own.
+
 **Next**
 
-- **Phase 6:** visual polish: animation, navigation, poster loading, loading and error states, accessibility and reduced motion.
+- **Phase 7:** release: production builds, configuration and deployment.
 
 ## Principles
 

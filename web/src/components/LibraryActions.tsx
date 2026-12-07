@@ -115,7 +115,7 @@ function NoteField({ initial, onSave, saving }: { initial: string; onSave: (s: s
         aria-label="Private note"
         placeholder="Only you can see this. “Watch with Dad”, “recommended by Priya”…"
         className="w-full resize-y rounded-2xl border border-white/10 bg-graphite px-4 py-3 text-sm text-ivory
-                   placeholder:text-silver/60 focus:border-lavender/60 focus:outline-none" />
+                   placeholder:text-silver/90 focus:border-lavender/60 focus:outline-none" />
       {dirty && (
         <button disabled={saving} onClick={() => onSave(text)}
           className="rounded-full bg-white/10 px-4 py-1.5 text-sm font-semibold text-ivory hover:bg-white/15">

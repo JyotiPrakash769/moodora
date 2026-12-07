@@ -26,17 +26,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.moodora.android.ui.theme.Ivory
 import app.moodora.android.ui.theme.Lavender
+import app.moodora.android.ui.theme.LocalReduceMotion
 import app.moodora.android.ui.theme.Violet
 
 enum class OrbState { Idle, Listening, Processing, Responding }
 
+/** The account's or the phone's reduced-motion setting (see [LocalReduceMotion]). */
 @Composable
-fun rememberReducedMotion(): Boolean {
-    val ctx = LocalContext.current
-    return remember {
-        Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }
-}
+fun rememberReducedMotion(): Boolean = LocalReduceMotion.current
 
 /** VibeAI orb drawn on a single Canvas — cheap enough for midrange devices. */
 @Composable

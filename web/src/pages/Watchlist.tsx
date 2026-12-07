@@ -3,6 +3,7 @@ import { motion } from 'motion/react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { api, type TitleSummary } from '../api'
+import { GridSkeleton } from '../components/Skeleton'
 import { Status } from '../components/Status'
 import { TitleCard } from '../components/TitleCard'
 import { useToken } from '../session'
@@ -94,13 +95,13 @@ function Library({ token }: { token: string }) {
 
       {tab === 'watched' ? (
         <>
-          <Status query={watched} empty="Nothing marked as watched yet. Use “Mark watched” on any title." />
+          <Status query={watched} empty="Nothing marked as watched yet. Use “Mark watched” on any title." loading={<GridSkeleton count={6} />} />
           {watched.data && <Grid items={watched.data.items.map((w) => ({ t: w.title, rating: w.rating, watched: true }))} />}
         </>
       ) : (
         <>
           <Status query={watchlist} empty={current?.isDefault
-            ? 'Nothing saved yet. Tap “Save to watchlist” on any title.' : 'This list is empty.'} />
+            ? 'Nothing saved yet. Tap “Save to watchlist” on any title.' : 'This list is empty.'} loading={<GridSkeleton count={6} />} />
           {watchlist.data && (
             <Grid items={watchlist.data.items.map((i) => ({ t: i.title, rating: i.rating, watched: i.watched, note: i.note }))}
               onRemove={(id) => remove.mutate(id)} />

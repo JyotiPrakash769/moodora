@@ -1,5 +1,6 @@
 package app.moodora.android.ui.screens
 
+import app.moodora.android.ui.components.CardSkeleton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -91,7 +92,7 @@ fun ExploreScreen(vm: ExploreViewModel, gridState: LazyGridState, onOpen: (Strin
             }
         }
         when {
-            s.loading -> item(span = { GridItemSpan(maxLineSpan) }) { LoadingBlock() }
+            s.loading -> items(12) { CardSkeleton() }
             s.error != null -> item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(s.error!!) { vm.refresh() } }
             s.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
                 Text("Nothing matches yet — try another spelling or filter.", color = Silver)

@@ -89,7 +89,7 @@ function Pick({ r, note, index, sessionId, signedIn, onDismiss }: {
         {r.feel.length > 0 && (
           <p className="text-xs text-silver" title={r.feelVerified ? 'Verified emotional profile'
             : 'VibeAI’s interpretation of the title’s feel, not a verified fact'}>
-            Feels {r.feel.join(' · ')}{!r.feelVerified && <span className="text-silver/60"> · interpretation</span>}
+            Feels {r.feel.join(' · ')}{!r.feelVerified && <span className="text-silver"> · interpretation</span>}
           </p>
         )}
         <div className="mt-auto flex flex-wrap gap-2 pt-1">
@@ -129,6 +129,7 @@ function Results({ result, signedIn }: { result: RecommendResult; signedIn: bool
   })
   return (
     <section className="mx-auto mt-12 max-w-3xl space-y-5">
+      <p className="sr-only" aria-live="polite">{shown.length ? `${shown.length} picks found` : 'No picks found'}</p>
       {result.note && <p className="text-center text-silver">{result.note}</p>}
       {speech.supported && shown.length > 0 && (
         <div className="flex justify-center">
@@ -151,7 +152,7 @@ function Results({ result, signedIn }: { result: RecommendResult; signedIn: bool
       {shown.length === 0 && result.items.length > 0 && (
         <p className="text-center text-silver">That’s all of them. Try describing it another way.</p>
       )}
-      <p className="text-center text-xs text-silver/70">
+      <p className="text-center text-xs text-silver">
         {result.personalised ? 'Shaped by your preferences and feedback. ' : ''}
         A title’s feel is VibeAI’s interpretation unless marked verified. Notes never include spoilers.
       </p>
@@ -194,7 +195,7 @@ export function Mood() {
   submitLatest.current = submit // the transcript arrives later; submit with the state as it is then
 
   return (
-    <div className="-mx-6 -mt-8 min-h-[80dvh] bg-[radial-gradient(60%_50%_at_50%_20%,#7662c922,transparent)] px-6 pb-10 pt-10">
+    <div className="-mx-4 -mt-8 min-h-[80dvh] bg-[radial-gradient(60%_50%_at_50%_20%,#7662c922,transparent)] px-4 pb-10 pt-10 sm:-mx-6 sm:px-6">
       <div className="mx-auto flex max-w-2xl flex-col items-center gap-8 text-center">
         <Orb state={state} size={r ? 130 : 220} />
         <AnimatePresence mode="wait">
@@ -220,7 +221,7 @@ export function Mood() {
             <input value={text} onChange={(e) => setText(e.target.value)} maxLength={2000}
               aria-label={clarifying ? 'Your answer' : 'Describe your mood'}
               placeholder={clarifying ? 'Your answer…' : 'I’m lonely and want something hopeful…'}
-              className="min-w-0 flex-1 bg-transparent text-ivory placeholder:text-silver/60 focus:outline-none" />
+              className="min-w-0 flex-1 bg-transparent text-ivory placeholder:text-silver/90 focus:outline-none" />
             {canSpeak && (
               <button type="button" disabled={recommend.isPending || voice.state === 'transcribing'}
                 onClick={() => (voice.state === 'recording' ? voice.stop() : voice.start())}
@@ -295,7 +296,21 @@ export function Mood() {
         )}
       </div>
 
-      {r && !clarifying && <Results key={recommend.submittedAt} result={r} signedIn={!!token} />}
+      {recommend.isPending && (
+        <ul className="mx-auto mt-12 max-w-3xl space-y-4" aria-busy="true" aria-label="Finding picks">
+          {[0, 1, 2].map((i) => (
+            <li key={i} className="flex gap-4 rounded-3xl border border-white/5 bg-graphite/40 p-3 sm:gap-5 sm:p-4">
+              <div className="skeleton aspect-[2/3] w-24 shrink-0 rounded-2xl bg-graphite/70 sm:w-32" />
+              <div className="flex-1 space-y-3 py-1">
+                <div className="skeleton h-6 w-1/2 rounded-full bg-graphite/70" />
+                <div className="skeleton h-4 w-1/3 rounded-full bg-graphite/70" />
+                <div className="skeleton h-4 w-5/6 rounded-full bg-graphite/70" />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {r && !clarifying && !recommend.isPending && <Results key={recommend.submittedAt} result={r} signedIn={!!token} />}
     </div>
   )
 }

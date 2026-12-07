@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { api, type Facet } from '../api'
+import { GridSkeleton } from '../components/Skeleton'
 import { Status } from '../components/Status'
 import { TitleGrid } from '../components/TitleCard'
 import { typeLabel } from '../format'
@@ -66,7 +67,7 @@ export function Explore() {
         <input value={draft} onChange={(e) => setDraft(e.target.value)} type="search"
           placeholder="Search titles or people in any language — Kimi no Na wa, 기생충, Shah Rukh Khan"
           aria-label="Search titles and people"
-          className="w-full rounded-2xl border border-white/10 bg-graphite px-5 py-4 text-ivory placeholder:text-silver/70
+          className="w-full rounded-2xl border border-white/10 bg-graphite px-5 py-4 text-ivory placeholder:text-silver/90
                      transition focus:border-lavender/50 focus:outline-none" />
       </form>
       {!q && (
@@ -101,7 +102,7 @@ export function Explore() {
           ← Clear search “{q}”
         </button>
       )}
-      <Status query={q ? search : browse} empty="Nothing matches yet — try another spelling or filter." />
+      <Status query={q ? search : browse} empty="Nothing matches yet — try another spelling or filter." loading={<GridSkeleton />} />
       {items.length > 0 && <TitleGrid items={items} />}
       {!q && browse.hasNextPage && (
         <div className="flex justify-center">

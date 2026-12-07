@@ -13,6 +13,8 @@ export type TitleSummary = {
   runtimeMinutes: number | null
   episodeCount: number | null
   posterUrl: string | null
+  /** Card-sized rendition of the same artwork, where the provider offers one. */
+  posterThumbUrl?: string | null
   endingTone: string | null
 }
 

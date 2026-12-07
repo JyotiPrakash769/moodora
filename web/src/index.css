@@ -1,4 +1,6 @@
 @import "tailwindcss";
+@import "@fontsource-variable/manrope";
+@import "@fontsource-variable/fraunces";
 
 @theme {
   --color-obsidian: #09090d;
@@ -7,14 +9,35 @@
   --color-silver: #92919d;
   --color-lavender: #a78bfa;
   --color-violet: #7662c9;
-  --font-sans: "Manrope", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-serif: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "Manrope Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Fraunces Variable", ui-serif, Georgia, serif;
 }
 
 html { background: var(--color-obsidian); color: var(--color-ivory); color-scheme: dark; }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 ::selection { background: color-mix(in oklab, var(--color-lavender) 40%, transparent); }
 :focus-visible { outline: 2px solid var(--color-lavender); outline-offset: 3px; border-radius: 8px; }
+
+/* Skeleton shimmer: a soft sweep rather than a blink. */
+.skeleton { position: relative; overflow: hidden; }
+.skeleton::after {
+  content: ""; position: absolute; inset: 0; transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / .05), transparent);
+  animation: shimmer 1.6s ease-in-out infinite;
+}
+@keyframes shimmer { to { transform: translateX(100%); } }
+
+/* Reduced motion: the OS setting or the account's. Opacity fades stay; movement, zoom and loops stop. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .skeleton::after { display: none; }
+  [class*="hover:scale"], [class*="active:scale"] { transform: none !important; }
+}
+html.reduce-motion *, html.reduce-motion *::before, html.reduce-motion *::after {
+  animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important;
+}
+html.reduce-motion .skeleton::after { display: none; }
+html.reduce-motion [class*="hover:scale"], html.reduce-motion [class*="active:scale"] { transform: none !important; }
 
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
