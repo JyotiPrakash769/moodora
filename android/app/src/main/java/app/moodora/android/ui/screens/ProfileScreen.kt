@@ -94,6 +94,7 @@ private fun Signed(vm: ProfileViewModel) {
         if (uri != null) vm.export { json -> context.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray()) } }
     }
 
+    LaunchedEffect(Unit) { vm.refreshTaste() }
     val me = s.me
     val p = s.draft
     if (me == null || p == null) { Column(Modifier.statusBarsPadding()) { LoadingBlock() }; return }
@@ -126,13 +127,15 @@ private fun Signed(vm: ProfileViewModel) {
 
             Card {
                 Section("Personalisation & privacy", "MOODORA only remembers what you allow.")
-                SwitchRow("Personalise recommendations", "Use your preferences, saves and ratings to suggest titles.",
+                SwitchRow("Personalise recommendations", "Learn from your preferences, ratings, saves and reactions to suggest titles.",
                     p.personalisationEnabled) { v -> vm.edit { it.copy(personalisationEnabled = v) } }
                 SwitchRow("Keep my Mood AI history", "Off by default. Turning it off also deletes what was kept.",
                     p.saveMoodHistory) { v -> vm.edit { it.copy(saveMoodHistory = v) } }
                 SwitchRow("Reduce motion", "Calmer transitions on every device you sign in to.",
                     p.reducedMotion) { v -> vm.edit { it.copy(reducedMotion = v) } }
             }
+
+            s.taste?.let { LearnedCard(it, vm::resetTaste) }
 
             AccountCard(vm, me.displayName.orEmpty(), s.sessions)
 
@@ -190,6 +193,59 @@ private fun Picker(label: String, options: List<Facet>, selected: List<String>, 
             }
         }
         if (sorted.size > shown.size) TextButton(onClick = { all = true }) { Text("+${sorted.size - shown.size} more", color = Lavender) }
+    }
+}
+
+/** Learning from you, in the open: what the recommender has picked up, in words, and a way to start fresh. */
+@Composable
+private fun LearnedCard(t: app.moodora.android.data.Taste, onReset: () -> Unit) {
+    var confirming by remember { mutableStateOf(false) }
+    Card {
+        Section("What MOODORA has learned",
+            "Your ratings, saves, watches and Mood AI reactions shape your picks. Recent ones count more. It’s an estimate from what you’ve done, not a judgement about you.")
+        when {
+            !t.personalisation -> Text("Personalisation is off, so nothing you do shapes your picks.", color = Silver,
+                style = MaterialTheme.typography.bodyMedium)
+            t.titles == 0 -> Text(
+                "Nothing yet" + (if (t.since != null) " since you started fresh" else "") +
+                    ". Rate or save titles, or tap “More like this” and “Not my mood” in Mood AI, and your picks will start to follow your taste.",
+                color = Silver, style = MaterialTheme.typography.bodyMedium)
+            else -> {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(t.stage, color = Ivory, style = MaterialTheme.typography.labelLarge,
+                        modifier = Modifier.clip(CircleShape).background(Lavender.copy(.12f))
+                            .border(1.dp, Lavender.copy(.4f), CircleShape).padding(horizontal = 12.dp, vertical = 6.dp))
+                    Text("from ${t.titles} title${if (t.titles == 1) "" else "s"}" + (t.since?.let { " since ${date(it)}" } ?: ""),
+                        color = Silver, style = MaterialTheme.typography.bodySmall)
+                }
+                listOf(
+                    "You tend to enjoy titles that feel" to t.enjoys, "You tend to steer away from" to t.avoids,
+                    "Genres you return to" to t.genres, "Genres you pass on" to t.fewerGenres,
+                    "Languages" to t.languages, "Countries" to t.countries,
+                ).filter { it.second.isNotEmpty() }.forEach { (label, values) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(label, color = Silver, style = MaterialTheme.typography.labelLarge)
+                        ChipGroup {
+                            values.forEach { v ->
+                                Text(v.replaceFirstChar { it.uppercase() }, color = Ivory.copy(.9f), style = MaterialTheme.typography.labelMedium,
+                                    modifier = Modifier.clip(CircleShape).background(Color.White.copy(.05f))
+                                        .padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                    }
+                }
+                TextButton(onClick = { confirming = true }) { Text("Start fresh", color = Lavender) }
+            }
+        }
+    }
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false }, containerColor = Graphite,
+            title = { Text("Start fresh?") },
+            text = { Text("Your picks will stop using what you’ve done so far. Your lists, ratings and watch history stay.", color = Silver) },
+            confirmButton = { TextButton(onClick = { onReset(); confirming = false }) { Text("Start fresh", color = Ivory) } },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel", color = Silver) } },
+        )
     }
 }
 

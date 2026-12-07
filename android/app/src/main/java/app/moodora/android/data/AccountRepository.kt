@@ -47,6 +47,8 @@ class AccountRepository(private val api: MoodoraApi, val tokens: TokenStore) {
     suspend fun sessions() = call { api.sessions() }
     suspend fun clearMoodHistory() = call { api.clearMoodHistory() }
     suspend fun forYou(size: Int = 20) = call { api.forYou(size) }
+    suspend fun taste() = call { api.taste() }
+    suspend fun resetTaste() = call { api.resetTaste().also { if (!it.isSuccessful) throw retrofit2.HttpException(it) } }
 
     suspend fun watchlist(list: String? = null) = call { api.watchlist(list) }
     suspend fun lists() = call { api.lists() }

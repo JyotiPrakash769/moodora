@@ -55,6 +55,7 @@ kept in mood history only when `saveMoodHistory` is on. See [emotional-taxonomy.
 | DELETE | `/ai/history/{id}` | Signed in. Forgets one request. 204 |
 | POST | `/ai/transcribe` | Voice input. Body: a WAV recording (`Content-Type: audio/wav`), 16-bit PCM, 8–48 kHz, up to 30 s and 2 MB → `{ text }`. Send the text to `/ai/recommend` as usual. 422 with a readable `detail` for silence, no words or a bad file; 413 if too large; 503 if speech recognition is offline. The audio is never stored or logged |
 | GET | `/ai/hidden-gems?size` | `{ personalised, items: [{ title, feel, feelVerified, because }] }`: lesser-known titles (by popularity within their own source), shaped by taste when signed in. Varies a little each day |
+| POST | `/ai/couple` | Couple Mode. `{ first: { name?, text }, second: { name?, text }, size? (≤ 24, default 12) }`. Names ≤ 30 letters, spaces, `.'-`; text ≤ 1000 → `{ first, second, items, personalised, semantic, note, want, clarification, clarificationFor }`. `first`/`second` are the two interpretations. Each item: `{ title, explanation, explanationSource, feel, feelVerified, saved, suits ("both" \| "first" \| "second"), fitFirst, fitSecond, because }`. If either request needs a clarification, `items` is empty and `clarificationFor` says whose. Personalised for the signed-in person; never kept in mood history. 503 if VibeAI is offline |
 | GET | `/ai/feels-like?size` | Signed in. `{ basedOn, items: [{ title, sharedFeel }] }`: titles that feel like the one the person most recently liked, saved or rated 8+. 204 when there is nothing to go on or personalisation is off |
 
 `semantic` is false when embeddings were unavailable and ranking used profiles and genres only. `note` explains
@@ -82,6 +83,8 @@ Personal endpoints need `Authorization: Bearer <token>`. Without one they return
 | DELETE | `/users/me` | Body `{ password }`. Permanently erases the account and all its data. Returns 403 if the password is wrong |
 | GET | `/users/me/export` | Everything stored about the user, as a JSON download |
 | GET / PUT | `/users/me/preferences` | `{ personalisationEnabled, saveMoodHistory, preferredLanguages, favouriteCountries, favouriteGenres, endingPreference, region, reducedMotion }`. Turning off `saveMoodHistory` also deletes the stored history |
+| GET | `/users/me/taste` | What VibeAI has learned: `{ personalisation, stage, titles, enjoys, avoids, genres, fewerGenres, languages, countries, since }`. `stage` is a plain phrase ("Getting to know your taste"), "Off" when personalisation is off, or "Nothing yet"; `since` is the last "Start fresh", or null |
+| DELETE | `/users/me/taste` | Start fresh: reactions before now stop shaping picks. Lists, ratings and history are kept. 204 |
 | GET | `/users/me/sessions` | Signed-in devices: client, created, last used, and whether it is the current one |
 | DELETE | `/users/me/recommendation-history` | Clears stored mood history |
 | GET | `/users/me/for-you?size` | `{ personalised, because, items }`. Leaves out titles already saved, watched or rated |

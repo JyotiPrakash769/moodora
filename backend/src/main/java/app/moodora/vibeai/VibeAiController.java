@@ -42,10 +42,12 @@ public class VibeAiController {
     private final CatalogRepository catalog;
     private final AccountRepository accounts;
     private final ForegroundGate gate;
+    private final CoupleMode couple;
 
     public VibeAiController(VibeAiClient ai, Recommender recommender, VibeAiRepository repo, CatalogRepository catalog,
-                            AccountRepository accounts, ForegroundGate gate) {
+                            AccountRepository accounts, ForegroundGate gate, CoupleMode couple) {
         this.gate = gate;
+        this.couple = couple;
         this.ai = ai;
         this.recommender = recommender;
         this.repo = repo;
@@ -91,6 +93,23 @@ public class VibeAiController {
     Recommender.Result recommend(@Valid @RequestBody RecommendRequest req, @AuthenticationPrincipal AuthUser user) {
         try {
             return gate.run(() -> recommender.recommend(req.text().strip(), req.size() == null ? 12 : req.size(), user));
+        } catch (RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, OFFLINE);
+        }
+    }
+
+    /** One person in Couple Mode. The name is only used in the explanations sent back; it is not stored. */
+    public record Partner(@Size(max = 30) @Pattern(regexp = "[\\p{L}\\p{M}\\p{N} .'-]*") String name,
+                          @NotBlank @Size(max = 1000) String text) {}
+
+    public record CoupleRequest(@Valid @NotNull Partner first, @Valid @NotNull Partner second, @Min(1) @Max(24) Integer size) {}
+
+    /** Couple Mode (spec §5.4): picks for two people at once. Never saved to mood history; see {@link CoupleMode}. */
+    @PostMapping("/couple")
+    CoupleMode.Result couple(@Valid @RequestBody CoupleRequest req, @AuthenticationPrincipal AuthUser user) {
+        try {
+            return gate.run(() -> couple.recommend(req.first().name(), req.first().text().strip(), req.second().name(),
+                    req.second().text().strip(), req.size() == null ? 12 : req.size(), user));
         } catch (RestClientException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, OFFLINE);
         }

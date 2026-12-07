@@ -79,3 +79,18 @@ data class RatingBody(val rating: Int)
 
 @Serializable
 data class NoteBody(val note: String)
+
+/** What MOODORA has learned from the person's reactions, in words (GET /users/me/taste). */
+@Serializable
+data class Taste(
+    val personalisation: Boolean = true,
+    val stage: String = "",
+    val titles: Int = 0,
+    val enjoys: List<String> = emptyList(),
+    val avoids: List<String> = emptyList(),
+    val genres: List<String> = emptyList(),
+    val fewerGenres: List<String> = emptyList(),
+    val languages: List<String> = emptyList(),
+    val countries: List<String> = emptyList(),
+    val since: String? = null,
+)

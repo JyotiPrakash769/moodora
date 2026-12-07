@@ -43,6 +43,7 @@ function Signed({ token }: { token: string }) {
       </header>
       <PreferencesForm initial={prefs.data} token={token} languages={facets.data?.languages ?? []}
         countries={facets.data?.countries ?? []} genres={facets.data?.genres ?? []} />
+      <LearnedSection token={token} />
       <AccountSection token={token} displayName={user.displayName ?? ''} />
       <DataSection username={user.username} />
     </div>
@@ -67,7 +68,7 @@ function PreferencesForm({ initial, token, languages, countries, genres }: {
     mutationFn: () => api.savePreferences(p),
     onSuccess: (saved) => {
       qc.setQueryData(['prefs', token], saved)
-      for (const k of ['forYou', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
+      for (const k of ['forYou', 'feelsLike', 'hiddenGems', 'taste']) qc.invalidateQueries({ queryKey: [k] })
     },
   })
   const set = <K extends keyof Preferences>(k: K, v: Preferences[K]) => setP((old) => ({ ...old, [k]: v }))
@@ -93,7 +94,7 @@ function PreferencesForm({ initial, token, languages, countries, genres }: {
 
       <Section title="Personalisation & privacy" hint="MOODORA only remembers what you allow.">
         <Toggle on={p.personalisationEnabled} onChange={(v) => set('personalisationEnabled', v)}
-          label="Personalise recommendations" detail="Use your preferences, saves and ratings to suggest titles. Off means everyone sees the same thing." />
+          label="Personalise recommendations" detail="Learn from your preferences, ratings, saves and reactions to suggest titles. Off means everyone sees the same thing." />
         <Toggle on={p.saveMoodHistory} onChange={(v) => set('saveMoodHistory', v)}
           label="Keep my Mood AI history" detail="Off by default. Turning it off also deletes what was kept." />
         <Toggle on={p.reducedMotion} onChange={(v) => set('reducedMotion', v)}
@@ -170,6 +171,82 @@ function Toggle({ on, onChange, label, detail }: { on: boolean; onChange: (v: bo
           className={`absolute top-1 h-5 w-5 rounded-full bg-ivory ${on ? 'right-1' : 'left-1'}`} />
       </button>
     </label>
+  )
+}
+
+// ------------------------------------------------------------------ learning from you
+
+function LearnedSection({ token }: { token: string }) {
+  const qc = useQueryClient()
+  const taste = useQuery({ queryKey: ['taste', token], queryFn: api.taste })
+  const [confirming, setConfirming] = useState(false)
+  const reset = useMutation({
+    mutationFn: api.resetTaste,
+    onSuccess: () => {
+      setConfirming(false)
+      for (const k of ['taste', 'forYou', 'feelsLike', 'hiddenGems']) qc.invalidateQueries({ queryKey: [k] })
+    },
+  })
+  const t = taste.data
+  const rows: [string, string[]][] = t ? [
+    ['You tend to enjoy titles that feel', t.enjoys], ['You tend to steer away from', t.avoids],
+    ['Genres you return to', t.genres], ['Genres you pass on', t.fewerGenres],
+    ['Languages', t.languages], ['Countries', t.countries],
+  ] : []
+
+  return (
+    <Section title="What MOODORA has learned"
+      hint="Your ratings, saves, watches and Mood AI reactions shape your picks. Recent ones count more. It’s an estimate from what you’ve done, not a judgement about you.">
+      {!t ? <Status query={taste} /> : !t.personalisation ? (
+        <p className="text-sm text-silver">Personalisation is off, so nothing you do shapes your picks.</p>
+      ) : t.titles === 0 ? (
+        <p className="text-sm text-silver">
+          Nothing yet{t.since ? ' since you started fresh' : ''}. Rate or save titles, or tap “More like this” and “Not my
+          mood” in Mood AI, and your picks will start to follow your taste.
+        </p>
+      ) : (
+        <div className="space-y-4">
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="rounded-full border border-lavender/40 bg-lavender/10 px-3 py-1 text-sm text-ivory">{t.stage}</span>
+            <span className="text-sm text-silver">
+              from {t.titles} title{t.titles === 1 ? '' : 's'}{t.since ? ` since ${new Date(t.since).toLocaleDateString()}` : ''}
+            </span>
+          </p>
+          <dl className="grid gap-4 sm:grid-cols-2">
+            {rows.filter(([, v]) => v.length > 0).map(([label, values]) => (
+              <div key={label} className="space-y-1.5">
+                <dt className="text-sm text-silver">{label}</dt>
+                <dd className="flex flex-wrap gap-1.5">
+                  {values.map((v) => (
+                    <span key={v} className="rounded-full bg-white/5 px-3 py-1 text-sm capitalize text-ivory/90">{v}</span>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
+      {t?.personalisation && (t.titles > 0 || confirming) && (
+        <div className="space-y-2 border-t border-white/5 pt-4">
+          {!confirming ? (
+            <button onClick={() => setConfirming(true)} className="text-sm font-semibold text-lavender hover:text-ivory">
+              Start fresh
+            </button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="text-sm text-ivory">Your picks will stop using what you’ve done so far. Your lists, ratings and
+                watch history stay.</p>
+              <button onClick={() => reset.mutate()} disabled={reset.isPending}
+                className="rounded-full bg-ivory px-5 py-2 text-sm font-semibold text-obsidian">
+                {reset.isPending ? 'Starting fresh…' : 'Start fresh'}
+              </button>
+              <button onClick={() => setConfirming(false)} className="text-sm text-silver">Cancel</button>
+            </div>
+          )}
+          {reset.isError && <p role="alert" className="text-sm text-rose-300">{reset.error.message}</p>}
+        </div>
+      )}
+    </Section>
   )
 }
 

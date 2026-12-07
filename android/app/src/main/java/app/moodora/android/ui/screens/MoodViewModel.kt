@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.moodora.android.data.AccountRepository
 import app.moodora.android.data.CatalogRepository
+import app.moodora.android.data.CoupleResult
+import app.moodora.android.data.Partner
 import app.moodora.android.data.MoodHistoryEntry
 import app.moodora.android.data.RecommendResult
 import app.moodora.android.data.friendlyMessage
@@ -28,8 +30,16 @@ data class MoodState(
     val voice: Voice = Voice.Idle,
     /** Why the last recording couldn't be used, in words to show. */
     val voiceError: String? = null,
+    /** Couple Mode: two people, one set of picks. Kept apart from the solo request so switching loses nothing. */
+    val together: Boolean = false,
+    val first: Partner = Partner(text = ""),
+    val second: Partner = Partner(text = ""),
+    val coupleThinking: Boolean = false,
+    val couple: CoupleResult? = null,
+    val coupleError: Boolean = false,
 ) {
     val clarifying get() = result?.interpretation?.clarification != null
+    val coupleReady get() = first.text.isNotBlank() && second.text.isNotBlank()
 }
 
 enum class Voice { Idle, Recording, Transcribing }
@@ -122,10 +132,54 @@ class MoodViewModel(private val repo: CatalogRepository, private val account: Ac
 
     override fun onCleared() { recorder.stop() }
 
-    fun startOver() = _state.update { MoodState(history = it.history) }
+    fun startOver() = _state.update { MoodState(history = it.history, together = it.together, first = it.first, second = it.second) }
 
+    // ---------------------------------------------------------------- Couple Mode
+
+    fun setTogether(on: Boolean) = _state.update { it.copy(together = on, hidden = emptySet(), liked = emptySet()) }
+    fun onFirst(p: Partner) = _state.update { it.copy(first = p) }
+    fun onSecond(p: Partner) = _state.update { it.copy(second = p) }
+
+    fun submitCouple(first: Partner = _state.value.first, second: Partner = _state.value.second) {
+        if (first.text.isBlank() || second.text.isBlank() || _state.value.coupleThinking) return
+        _state.update { it.copy(first = first, second = second, coupleThinking = true, coupleError = false) }
+        viewModelScope.launch {
+            repo.couple(first.copy(name = first.name.trim(), text = first.text.trim()),
+                second.copy(name = second.name.trim(), text = second.text.trim())).fold(
+                onSuccess = { r ->
+                    _state.update {
+                        it.copy(coupleThinking = false, couple = r, hidden = emptySet(), liked = emptySet(),
+                            saved = r.items.filter { i -> i.saved }.map { i -> i.title.id }.toSet())
+                    }
+                    explainCouple(r)
+                },
+                onFailure = { _state.update { it.copy(coupleThinking = false, coupleError = true) } },
+            )
+        }
+    }
+
+    private fun explainCouple(r: CoupleResult) = viewModelScope.launch {
+        val want = r.want ?: return@launch
+        if (r.items.isEmpty()) return@launch
+        repo.explain(want, r.items.take(6).map { it.title.id }).onSuccess { notes ->
+            if (notes.isEmpty()) return@onSuccess
+            _state.update { st ->
+                if (st.couple !== r) st
+                else st.copy(couple = r.copy(items = r.items.map { i ->
+                    notes[i.title.id]?.let { i.copy(explanation = it, explanationSource = "ai") } ?: i
+                }))
+            }
+        }
+    }
+
+    fun startOverCouple() = _state.update {
+        it.copy(couple = null, coupleError = false, first = it.first.copy(text = ""), second = it.second.copy(text = ""))
+    }
+
+    /** Couple Mode results belong to no saved session: the partner's words are never kept. */
     private fun send(titleId: String, signal: String, undo: Boolean = false) = viewModelScope.launch {
-        repo.feedback(titleId, signal, _state.value.result?.sessionId, undo)
+        val s = _state.value
+        repo.feedback(titleId, signal, if (s.together) null else s.result?.sessionId, undo)
     }
 
     fun notMyMood(titleId: String) {

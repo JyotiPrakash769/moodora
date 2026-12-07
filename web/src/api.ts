@@ -90,6 +90,35 @@ export type RecommendResult = {
   note: string | null
   want: string | null
 }
+/** Couple Mode: who a pick suits. "first"/"second" mean it leans towards that person's request. */
+export type Suits = 'both' | 'first' | 'second'
+export type CouplePick = Recommendation & { suits: Suits; fitFirst: number; fitSecond: number }
+export type CoupleResult = {
+  first: MoodInterpretation
+  second: MoodInterpretation | null
+  items: CouplePick[]
+  personalised: boolean
+  semantic: boolean
+  note: string | null
+  want: string | null
+  /** One request was too vague; the question is for that person. */
+  clarification: string | null
+  clarificationFor: 'first' | 'second' | null
+}
+export type Partner = { name: string; text: string }
+/** What MOODORA has learned from the person's reactions, in words. */
+export type Taste = {
+  personalisation: boolean
+  stage: string
+  titles: number
+  enjoys: string[]
+  avoids: string[]
+  genres: string[]
+  fewerGenres: string[]
+  languages: string[]
+  countries: string[]
+  since: string | null
+}
 export type SimilarItem = { title: TitleSummary; sharedFeel: string[] }
 export type Gem = { title: TitleSummary; feel: string[]; feelVerified: boolean; because: string | null }
 export type MoodHistoryEntry = { id: string; text: string; createdAt: string; results: number }
@@ -179,6 +208,8 @@ export const api = {
   interpret: (text: string) =>
     request<MoodInterpretation>('/ai/mood/interpret', { method: 'POST', body: JSON.stringify({ text }) }),
   recommend: (text: string, size = 12) => request<RecommendResult>('/ai/recommend', json('POST', { text, size })),
+  couple: (first: Partner, second: Partner, size = 12) =>
+    request<CoupleResult>('/ai/couple', json('POST', { first, second, size })),
   transcribe: (wav: Blob) =>
     request<{ text: string }>('/ai/transcribe', { method: 'POST', body: wav, headers: { 'Content-Type': 'audio/wav' } })
       .then((r) => r.text),
@@ -210,6 +241,8 @@ export const api = {
   savePreferences: (p: Preferences) => request<Preferences>('/users/me/preferences', json('PUT', p)),
   sessions: () => request<Session[]>('/users/me/sessions'),
   clearMoodHistory: () => request<{ deleted: number }>('/users/me/recommendation-history', json('DELETE')),
+  taste: () => request<Taste>('/users/me/taste'),
+  resetTaste: () => request<void>('/users/me/taste', json('DELETE')),
   forYou: (size = 20) => request<ForYou>(`/users/me/for-you?size=${size}`),
 
   watchlist: (list?: string) => request<ListView>(`/watchlist${list ? `?list=${list}` : ''}`),

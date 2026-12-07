@@ -121,7 +121,15 @@ On a physical phone or through the tunnel, build with your API host:
 - Licence review of every model, data source and dependency ([docs/licences.md](docs/licences.md)). The language model moved from Qwen2.5 3B (research-only licence) to Qwen3 4B (Apache-2.0), which is also faster here: about 3–5 s per mood request instead of 6.
 - Contribution guide, code of conduct, security policy, issue forms and CI for all four parts.
 
-**Later** (spec §5.4 and §19): Couple Mode, emotional journeys, more providers and languages, and moving off the laptop when the audience outgrows it.
+**Phase 8 — Couple Mode and learning from you (done).**
+
+- Couple Mode ("Together" in Mood AI): two people each describe their mood, and VibeAI finds titles that suit both. Each pick shows whether it suits you both or leans towards one of you. Names are optional, and neither request is stored, not even with mood history on.
+- One person's "no" doesn't silently veto the other's "yes": a genre only one of you avoids counts against the pick for that person instead of ruling it out, and clashing endings (happy and tragic) are weighed, not filtered. Time limits use the shorter of the two.
+- VibeAI learns your taste from ratings, likes, "not my mood", saves and watches: the feel of what you enjoy, the genres, languages and countries you lean towards, and the meaning of what you enjoyed (pgvector). It has more say as the evidence grows, and old reactions fade over about six months.
+- Your profile shows what MOODORA has learned, in plain words, and "Start fresh" makes earlier reactions stop shaping picks without touching your lists or ratings.
+- The model's "things to avoid" are now kept only when you actually said no to them, so "something cosy" no longer rules out half the catalogue.
+
+**Later** (spec §5.4 and §19): emotional journeys, more providers and languages, and moving off the laptop when the audience outgrows it.
 
 ## Principles
 

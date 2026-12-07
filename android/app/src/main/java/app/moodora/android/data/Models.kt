@@ -145,3 +145,43 @@ data class FeelsLike(val basedOn: TitleSummary, val items: List<SimilarItem> = e
 
 @Serializable
 data class MoodHistoryEntry(val id: String, val text: String, val createdAt: String, val results: Int = 0)
+
+// ---------------------------------------------------------------- Couple Mode
+
+/** One person in Couple Mode. The name only appears in the explanations sent back; nothing is stored. */
+@Serializable
+data class Partner(val name: String = "", val text: String)
+
+@Serializable
+data class CoupleRequest(val first: Partner, val second: Partner, val size: Int = 12)
+
+/** A pick for two. [suits]: "both", "first" or "second" (whom it leans towards). */
+@Serializable
+data class CouplePick(
+    val title: TitleSummary,
+    val explanation: String,
+    val explanationSource: String,
+    val feel: List<String> = emptyList(),
+    val feelVerified: Boolean = false,
+    val saved: Boolean = false,
+    val suits: String = "both",
+    val fitFirst: Double = 0.0,
+    val fitSecond: Double = 0.0,
+    val because: String? = null,
+) {
+    fun asRecommendation() = Recommendation(title, explanation, explanationSource, feel, feelVerified, saved, because)
+}
+
+@Serializable
+data class CoupleResult(
+    val first: MoodInterpretation,
+    val second: MoodInterpretation? = null,
+    val items: List<CouplePick> = emptyList(),
+    val personalised: Boolean = false,
+    val semantic: Boolean = false,
+    val note: String? = null,
+    val want: String? = null,
+    /** One request was too vague; the question is for that person ("first" or "second"). */
+    val clarification: String? = null,
+    val clarificationFor: String? = null,
+)

@@ -117,6 +117,27 @@ public final class Emotions {
             Map.entry("tension", "tense"), Map.entry("warmth", "warm"), Map.entry("melancholy", "wistful"),
             Map.entry("intensity", "intense"), Map.entry("complexity", "thought-provoking"));
 
+    /** Wishes the interpreter names with a verb ("laugh"), which read wrongly after "to feel". */
+    private static final java.util.Set<String> VERBS = java.util.Set.of("laugh", "cry", "relax", "unwind", "smile", "think",
+            "escape", "switch off", "zone out", "rest", "chill", "swoon", "be scared", "be moved", "be inspired");
+
+    /** "to feel hopeful", or "to laugh" when the wish is an action rather than a feeling. */
+    public static String wishPhrase(String desired) {
+        String d = desired.strip().toLowerCase(Locale.ROOT);
+        if (d.startsWith("to ")) d = d.substring(3);
+        if (d.startsWith("feel ")) d = d.substring(5);
+        return VERBS.contains(d) ? "to " + d : "to feel " + d;
+    }
+
+    /** A plain word for one attribute in "you tend to enjoy …" / "you tend to steer away from …"; null if none. */
+    public static String word(String attribute) {
+        return switch (attribute) {
+            case "sadness" -> "sad";
+            case "pacing" -> null;
+            default -> TRAIT_WORDS.get(attribute);
+        };
+    }
+
     /** Content types in the catalogue that answer an interpreted format. Empty = any. */
     public static List<String> contentTypes(String requested) {
         return switch (requested == null ? "any" : requested) {

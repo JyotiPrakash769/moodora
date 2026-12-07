@@ -14,7 +14,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -27,8 +26,12 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class Recommender {
     /** How much each signal counts. Components that don't apply to a request drop out of the average. */
-    static final double W_MOOD = 0.35, W_SEMANTIC = 0.25, W_GENRE = 0.25, W_ENDING = 0.12, W_TASTE = 0.08, W_POPULAR = 0.07,
-            W_FEEL = 0.12, W_TIME = 0.10;
+    static final double W_MOOD = 0.35, W_SEMANTIC = 0.25, W_GENRE = 0.25, W_ENDING = 0.12, W_POPULAR = 0.07, W_TIME = 0.10;
+    /**
+     * Learned taste ({@link TasteModel}). Each is multiplied by the model's confidence (at most 0.85), so a new
+     * account is ranked almost purely by the request, and even a well-known taste never outweighs the mood asked for.
+     */
+    static final double W_TASTE = 0.05, W_TASTE_LEARNED = 0.10, W_FEEL = 0.18, W_TASTE_MEANING = 0.12;
     /** How alike two profiles must be before a pick is credited to something the person enjoyed. */
     static final double BECAUSE = 0.88;
     static final int AI_EXPLANATIONS = 4;
@@ -56,10 +59,8 @@ public class Recommender {
                          boolean semantic, String note, String want) {}
 
     /** What the ranker knows about the person, when they're signed in and personalisation is on. */
-    record Person(Set<Long> excluded, Set<Long> saved, Set<String> languages, Set<String> countries, Set<String> genres,
-                  String endingPreference, List<VibeAiRepository.Felt> enjoyed, Map<String, Double> likedFeel,
-                  Map<String, Double> avoidedFeel) {
-        static final Person NONE = new Person(Set.of(), Set.of(), Set.of(), Set.of(), Set.of(), null, List.of(), Map.of(), Map.of());
+    record Person(Set<Long> excluded, Set<Long> saved, String endingPreference, TasteModel taste) {
+        static final Person NONE = new Person(Set.of(), Set.of(), null, TasteModel.NONE);
     }
 
     public Result recommend(String text, int size, AuthUser user) {
@@ -88,17 +89,17 @@ public class Recommender {
             if (e.isPresent() && e.get().model().equals(model)) vector = EnrichService.vector(e.get().vectors().getFirst());
         }
 
-        var ranked = rank(repo.candidates(constraints, wishes, vector, model, 300), m, constraints, wishes, person, size);
+        var ranked = rank(repo.candidates(constraints, wishes, vector, person.taste().vector(), model, 300), m, constraints, wishes, person, size);
         // Nothing fits every hard limit: loosen the format first, then place and language, and say so.
         String loosened = null;
         if (ranked.isEmpty() && !constraints.types().isEmpty()) {
             constraints = constraints.loosen(false);
-            ranked = rank(repo.candidates(constraints, wishes, vector, model, 300), m, constraints, wishes, person, size);
+            ranked = rank(repo.candidates(constraints, wishes, vector, person.taste().vector(), model, 300), m, constraints, wishes, person, size);
             loosened = "Nothing matched that format, so these include others.";
         }
         if (ranked.isEmpty() && (!constraints.countries().isEmpty() || !constraints.languages().isEmpty())) {
             constraints = constraints.loosen(true);
-            ranked = rank(repo.candidates(constraints, wishes, vector, model, 300), m, constraints, wishes, person, size);
+            ranked = rank(repo.candidates(constraints, wishes, vector, person.taste().vector(), model, 300), m, constraints, wishes, person, size);
             loosened = "Nothing from there matched yet, so these come from elsewhere.";
         }
 
@@ -108,7 +109,7 @@ public class Recommender {
             TitleSummary s = summaries.get(c.id());
             if (s == null) continue;
             items.add(new Item(s, templateExplanation(c, m, constraints), "template", Emotions.traits(c.scores(), 3),
-                    c.verified(), person.saved().contains(c.id()), because(c, person.enjoyed())));
+                    c.verified(), person.saved().contains(c.id()), because(c, person.taste().enjoyed())));
         }
 
         UUID session = null;
@@ -124,15 +125,18 @@ public class Recommender {
         return new Result(session, m, items, personalised, vector != null, note, want(m, constraints));
     }
 
-    private Person person(long userId, Preferences p) {
-        var genres = new LinkedHashSet<>(p.favouriteGenres());
-        genres.addAll(repo.likedGenres(userId));
-        var taste = catalog.taste(userId, p.preferredLanguages(), p.favouriteCountries(), List.copyOf(genres));
-        var enjoyed = repo.felt(userId, true);
-        var avoided = repo.felt(userId, false);
-        return new Person(repo.excludedFor(userId), repo.savedBy(userId), Set.copyOf(taste.languages()),
-                Set.copyOf(taste.countries()), Set.copyOf(taste.genres()), p.endingPreference(), enjoyed,
-                enjoyed.size() >= 2 ? centroid(enjoyed) : Map.of(), avoided.size() >= 2 ? centroid(avoided) : Map.of());
+    Person person(long userId, Preferences p) {
+        return new Person(repo.excludedFor(userId), repo.savedBy(userId), p.endingPreference(), taste(userId, p));
+    }
+
+    /** What the person's reactions since they last started fresh say about their taste (spec §19, learning). */
+    public TasteModel taste(long userId, Preferences p) {
+        var examples = repo.examples(userId);
+        var enjoyed = examples.stream().filter(x -> x.weight() >= 0.5).limit(30).map(TasteModel.Example::id).toList();
+        // One title is too narrow to stand for someone's taste in meaning.
+        String vector = enjoyed.size() >= 2 ? repo.tasteVector(enjoyed, repo.embeddingModel().orElse(null)).orElse(null) : null;
+        return TasteModel.learn(examples, repo.catalogueMean(), p.favouriteGenres(), p.preferredLanguages(),
+                p.favouriteCountries().stream().map(c -> c.toUpperCase(Locale.ROOT)).toList(), vector);
     }
 
     /** The average feel of a set of titles. */
@@ -178,6 +182,9 @@ public class Recommender {
                                 Person person, int size) {
         double minSim = candidates.stream().filter(c -> c.similarity() != null).mapToDouble(Candidate::similarity).min().orElse(0);
         double maxSim = candidates.stream().filter(c -> c.similarity() != null).mapToDouble(Candidate::similarity).max().orElse(1);
+        double minTaste = candidates.stream().filter(c -> c.tasteSimilarity() != null).mapToDouble(Candidate::tasteSimilarity).min().orElse(0);
+        double maxTaste = candidates.stream().filter(c -> c.tasteSimilarity() != null).mapToDouble(Candidate::tasteSimilarity).max().orElse(1);
+        TasteModel taste = person.taste();
         String ending = !"any".equals(m.ending()) ? m.ending() : person.endingPreference();
         double endingWeight = !"any".equals(m.ending()) ? W_ENDING : W_ENDING / 3;   // a stated wish beats a stored one
 
@@ -204,18 +211,21 @@ public class Recommender {
                 sum += endingWeight * fit;
                 weights += endingWeight;
             }
-            if (!person.languages().isEmpty() || !person.countries().isEmpty() || !person.genres().isEmpty()) {
-                double t = (has(person.languages(), c.language()) ? 0.5 : 0) + (has(person.countries(), c.country()) ? 0.3 : 0)
-                        + (c.genres().stream().anyMatch(person.genres()::contains) ? 0.2 : 0);
-                sum += W_TASTE * t;
-                weights += W_TASTE;
+            // Learning from you: genres, languages and countries, how titles feel, and what they are about.
+            if (taste.any()) {
+                double w = W_TASTE + W_TASTE_LEARNED * taste.confidence();
+                sum += w * taste.metaFit(c);
+                weights += w;
             }
-            // How it feels next to what the person enjoyed, and away from what they turned down.
-            if (!person.likedFeel().isEmpty() && !c.scores().isEmpty()) {
-                double liked = clamp((alike(c.scores(), person.likedFeel()) - 0.6) / 0.35);
-                double avoided = person.avoidedFeel().isEmpty() ? 0 : clamp((alike(c.scores(), person.avoidedFeel()) - 0.8) / 0.15);
-                sum += W_FEEL * Math.max(0, liked - 0.5 * avoided);
-                weights += W_FEEL;
+            if (taste.hasFeel() && !c.scores().isEmpty()) {
+                double w = W_FEEL * taste.confidence();
+                sum += w * taste.feelFit(c.scores());
+                weights += w;
+            }
+            if (c.tasteSimilarity() != null && maxTaste > minTaste) {
+                double w = W_TASTE_MEANING * taste.confidence();
+                sum += w * (c.tasteSimilarity() - minTaste) / (maxTaste - minTaste);
+                weights += w;
             }
             // Time-aware: titles that are known to fit beat ones whose length isn't known.
             if (m.maxMinutes() != null) {
@@ -260,12 +270,7 @@ public class Recommender {
         };
     }
 
-    /** Immutable sets throw on contains(null); titles can lack a country or language. */
-    private static boolean has(Set<String> set, String value) {
-        return value != null && set.contains(value);
-    }
-
-    private static double clamp(double v) {
+    static double clamp(double v) {
         return Math.max(0, Math.min(1, v));
     }
 
@@ -278,7 +283,7 @@ public class Recommender {
     static String templateExplanation(Candidate c, Interpretation m, Constraints k) {
         var traits = Emotions.traits(c.scores(), 3);
         String reason;
-        if (m.desiredMood() != null) reason = "suits wanting to feel " + m.desiredMood().toLowerCase(Locale.ROOT);
+        if (m.desiredMood() != null) reason = "suits wanting " + Emotions.wishPhrase(m.desiredMood());
         else if (!k.genres().isEmpty() && c.genres().stream().anyMatch(k.genres()::contains)) {
             reason = "the " + String.join(" and ", c.genres().stream().filter(k.genres()::contains).limit(2).toList()) + " you asked for";
         } else reason = "close to what you described";
@@ -291,7 +296,7 @@ public class Recommender {
     /** A short description of the wish for the explanation writer. Not the person's own words. */
     static String want(Interpretation m, Constraints k) {
         var parts = new ArrayList<String>();
-        if (m.desiredMood() != null) parts.add("to feel " + m.desiredMood());
+        if (m.desiredMood() != null) parts.add(Emotions.wishPhrase(m.desiredMood()));
         if (!k.genres().isEmpty()) parts.add(String.join(", ", k.genres()));
         if (!"any".equals(m.contentType()) && !k.genres().contains(m.contentType())) parts.add(m.contentType());
         if (!"any".equals(m.ending())) parts.add(m.ending() + " tone");
@@ -349,19 +354,20 @@ public class Recommender {
         long day = java.time.LocalDate.now().toEpochDay();
 
         var scored = new ArrayList<Scored>();
-        for (Candidate c : repo.candidates(k, List.of(), null, null, 400)) {
+        TasteModel taste = person.taste();
+        for (Candidate c : repo.candidates(k, List.of(), null, taste.vector(), repo.embeddingModel().orElse(null), 400)) {
             if (c.scores().isEmpty() || c.synopsis() == null) continue;
             double trust = switch (c.method() == null ? "" : c.method()) {
                 case "manual", "community" -> 1;
                 case "ai" -> 0.85;
                 default -> 0.45;   // rule profiles are coarse: they shouldn't carry a "gem" on their own
             };
-            double taste = (has(person.languages(), c.language()) ? 0.5 : 0) + (has(person.countries(), c.country()) ? 0.3 : 0)
-                    + (c.genres().stream().anyMatch(person.genres()::contains) ? 0.2 : 0);
+            double meta = taste.metaFit(c);
+            double meaning = c.tasteSimilarity() == null ? 0.5 : clamp((c.tasteSimilarity() - 0.3) / 0.5);
             double jitter = Math.floorMod(java.util.Objects.hash(c.id(), day), 1000) / 1000.0;
-            double score = person.likedFeel().isEmpty()
-                    ? 0.6 * trust + 0.25 * taste + 0.15 * jitter
-                    : 0.5 * clamp((alike(c.scores(), person.likedFeel()) - 0.6) / 0.35) + 0.25 * trust + 0.15 * taste + 0.1 * jitter;
+            double score = !taste.hasFeel()
+                    ? 0.6 * trust + 0.25 * meta + 0.15 * jitter
+                    : 0.4 * taste.feelFit(c.scores()) + 0.15 * meaning + 0.2 * trust + 0.15 * meta + 0.1 * jitter;
             scored.add(new Scored(c, score));
         }
         scored.sort(Comparator.comparingDouble(Scored::score).reversed().thenComparingLong(s -> s.c().id()));
@@ -375,9 +381,9 @@ public class Recommender {
             if (picked.size() == size) break;
         }
         var summaries = catalog.byIds(picked.stream().map(Candidate::id).toList());
-        return new Gems(!person.likedFeel().isEmpty() || !person.genres().isEmpty(), picked.stream()
+        return new Gems(taste.any(), picked.stream()
                 .filter(c -> summaries.containsKey(c.id()))
-                .map(c -> new Gem(summaries.get(c.id()), Emotions.traits(c.scores(), 3), c.verified(), because(c, person.enjoyed())))
+                .map(c -> new Gem(summaries.get(c.id()), Emotions.traits(c.scores(), 3), c.verified(), because(c, taste.enjoyed())))
                 .toList());
     }
 
@@ -387,7 +393,7 @@ public class Recommender {
     public java.util.Optional<FeelsLike> feelsLike(AuthUser user, int size) {
         Preferences prefs = accounts.preferences(user.id());
         if (!prefs.personalisationEnabled()) return java.util.Optional.empty();
-        var enjoyed = repo.felt(user.id(), true);
+        var enjoyed = taste(user.id(), prefs).enjoyed();
         if (enjoyed.isEmpty()) return java.util.Optional.empty();
         var latest = enjoyed.getFirst();
         var skip = new HashSet<>(repo.excludedFor(user.id()));

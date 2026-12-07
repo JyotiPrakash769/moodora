@@ -287,4 +287,77 @@ class VibeAiApiTest {
                 .andExpect(jsonPath("$.items[*].title.id", not(hasItem(id))));
         mvc.perform(get("/api/v1/ai/similar/00000000-0000-0000-0000-000000000000")).andExpect(status().isNotFound());
     }
+    private ResultActions couple(String token, String body) throws Exception {
+        var req = post("/api/v1/ai/couple").contentType(MediaType.APPLICATION_JSON).content(body);
+        return mvc.perform(token == null ? req : req.header("Authorization", "Bearer " + token));
+    }
+
+    @Test
+    void coupleModeFindsPicksForBothAndKeepsNothing() throws Exception {
+        when(ai.interpret("a cosy night in")).thenReturn(wants("cosy", "any", List.of(), List.of(), "any", List.of()));
+        when(ai.interpret("something to laugh at, no horror")).thenReturn(wants("amused", "any", List.of(), List.of(), "any", List.of("horror")));
+        String token = register("test_couple");
+        mvc.perform(as(token, put("/api/v1/users/me/preferences")).content("""
+                {"personalisationEnabled":true,"saveMoodHistory":true,"preferredLanguages":[],"favouriteCountries":[],
+                 "favouriteGenres":[],"endingPreference":null,"region":null,"reducedMotion":false}"""))
+                .andExpect(status().isOk());
+
+        String body = couple(token, """
+                {"first":{"name":"Ana","text":"a cosy night in"},"second":{"name":"Ben","text":"something to laugh at, no horror"},"size":8}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalised").value(true))
+                .andExpect(jsonPath("$.items.length()").value(8))
+                .andExpect(jsonPath("$.items[0].suits").value("both"))
+                .andExpect(jsonPath("$.items[0].explanation").value(org.hamcrest.Matchers.containsString("Ana wanting to feel cosy")))
+                .andExpect(jsonPath("$.want").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("Ana"))))
+                .andReturn().getResponse().getContentAsString();
+        var ids = internalIds(body, "$.items[*].title.id");
+        assertThat(jdbc.sql("""
+                SELECT count(*) FROM title_genres tg JOIN genres g ON g.id = tg.genre_id
+                WHERE g.slug = 'horror' AND tg.title_id = ANY(CAST(:ids AS BIGINT[]))""")
+                .param("ids", ids.toArray(Long[]::new)).query(Long.class).single()).isZero();
+        // The partner's words are never kept, even with mood history on.
+        assertThat(jdbc.sql("SELECT count(*) FROM recommendation_sessions s JOIN users u ON u.id = s.user_id WHERE u.username = 'test_couple'")
+                .query(Long.class).single()).isZero();
+
+        when(ai.interpret("hmm")).thenReturn(new Interpretation(null, null, "any", List.of(), List.of(), List.of(), null, "any",
+                List.of(), false, "What kind of evening are you after?", "llm"));
+        couple(null, """
+                {"first":{"text":"a cosy night in"},"second":{"text":"hmm"}}""")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.clarificationFor").value("second"))
+                .andExpect(jsonPath("$.items.length()").value(0));
+        couple(null, """
+                {"first":{"name":"<b>x</b>","text":"a cosy night in"},"second":{"text":"hmm"}}""").andExpect(status().isBadRequest());
+        couple(null, """
+                {"first":{"text":"a cosy night in"}}""").andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void learningCanBeSeenAndStartedAfresh() throws Exception {
+        String token = register("test_learning");
+        mvc.perform(get("/api/v1/users/me/taste")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/users/me/taste").header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.titles").value(0)).andExpect(jsonPath("$.stage").value("Nothing yet"));
+
+        List<String> ids = jdbc.sql("""
+                SELECT t.public_id::text FROM titles t JOIN title_emotional_profiles p ON p.title_id = t.id
+                ORDER BY p.warmth + p.humour - p.heaviness DESC, t.id LIMIT 4""").query(String.class).list();
+        for (String id : ids.subList(0, 3)) {
+            mvc.perform(as(token, put("/api/v1/library/titles/" + id + "/rating")).content("{\"rating\":10}")).andExpect(status().is2xxSuccessful());
+        }
+        mvc.perform(as(token, post("/api/v1/ai/feedback")).content("{\"titleId\":\"" + ids.get(3) + "\",\"signal\":\"like\"}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/users/me/taste").header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.personalisation").value(true))
+                .andExpect(jsonPath("$.titles").value(4))
+                .andExpect(jsonPath("$.enjoys").isNotEmpty());
+
+        mvc.perform(as(token, delete("/api/v1/users/me/taste"))).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/users/me/taste").header("Authorization", "Bearer " + token)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.titles").value(0)).andExpect(jsonPath("$.since").isNotEmpty());
+        // Starting fresh keeps the person's own records.
+        assertThat(jdbc.sql("SELECT count(*) FROM user_ratings r JOIN users u ON u.id = r.user_id WHERE u.username = 'test_learning'")
+                .query(Long.class).single()).isEqualTo(3);
+    }
 }

@@ -56,6 +56,10 @@ The full lists are `DESIRED` and `AVOID` in `backend/.../vibeai/Emotions.java`.
 
 A title's mood score is how far its profile falls short of those ranges.
 
+Things to avoid are grounded in the person's words: the model's `avoid` list is kept only for items the request
+mentions (or a close synonym) next to a negation such as "no", "not", "without" or "don't". This stops a request
+like "something cosy" turning into a long list of genres to exclude.
+
 ## Ranking
 
 Hard filters first: format, country and language the person named. If nothing matches, the format is
@@ -67,9 +71,11 @@ loosened, then country and language, and the response's `note` says so. Candidat
 | Semantic similarity of the request to the title (embeddings) | 0.25 |
 | Requested genres | 0.25 |
 | Ending fit | 0.12 |
-| Feels like what the person enjoyed (signed in, 2+ enjoyed titles) | 0.12 |
 | Fits the time available (when they said how long they have) | 0.10 |
-| Personal taste: languages, countries, genres | 0.08 |
+| Favourite languages, countries, genres (from preferences) | 0.05 |
+| Learned genres, languages, countries | 0.10 × confidence |
+| Learned feel (emotional profile of what they enjoy) | 0.18 × confidence |
+| Learned meaning (similar to what they enjoyed, 2+ titles) | 0.12 × confidence |
 | Popularity within its source (reversed for hidden gems) | 0.07 |
 
 A known tragic ending is excluded when a happy one was asked for, and the reverse. Unless a country
@@ -78,11 +84,43 @@ watched, rated, disliked or marked "not my mood".
 
 ### Personalisation
 
-While personalisation is on, VibeAI averages the profiles of titles the person enjoyed (liked in Mood AI,
-saved, or rated 8 or more) and of titles they turned down ("dislike", "not my mood"). Picks that feel like the
-first rise; picks that feel very like the second sink. When a pick's profile is within about one point per
-attribute of an enjoyed title, the card says "Because you enjoyed …". Switching personalisation off stops all of
-this at once, and clearing recommendation history removes the signals.
+While personalisation is on, VibeAI learns a taste model (`TasteModel.java`) from every reaction, each
+given a weight:
+
+| Reaction | Weight |
+|---|---|
+| Rating *r* (1–10) | (*r* − 5.5) / 4.5, from −1 to +1; overrides the other signals for that title |
+| Like / dislike in Mood AI | +1 / −1 |
+| "Not my mood" | −0.25 (wrong for the moment, not necessarily disliked) |
+| Saved / watched | +0.5 / +0.3 |
+
+Other signals for one title add up and are capped at ±1. A reaction loses half its weight every 180 days, so
+taste can change. From these examples VibeAI learns:
+
+- **feel**: how the profiles of what they enjoy differ from the catalogue's average, attribute by attribute;
+  picks that feel that way rise, and the profile page shows the strongest leanings ("You tend to enjoy: hopeful,
+  comforting").
+- **genres, languages and countries**: Σw / (Σ|w| + 2), so one liked Korean film doesn't make everything Korean.
+  Favourites set in preferences count as at least 0.6.
+- **meaning**: the average embedding of enjoyed titles, once there are two.
+
+Confidence grows with evidence as *e* / (*e* + 6), capped at 0.85, and scales the learned weights above. When a
+pick's profile is within about one point per attribute of an enjoyed title, the card says "Because you
+enjoyed …". Switching personalisation off stops all of this at once. "Start fresh" on the profile page ignores
+reactions from before that moment, but keeps lists and ratings.
+
+### Couple Mode
+
+Two requests are interpreted separately. Formats, countries, languages and genres either person named are all
+allowed; the time limit is the shorter of the two; hidden gems apply if either asked. A genre one person wants to
+avoid is ruled out only if the other didn't ask for it; otherwise it lowers that person's fit to 0.4×. Happy and
+tragic endings asked for together are weighed, not filtered.
+
+Each title gets a fit for each person (mood, genres, ending; 0–1). The pair score, 0.6 × the lower fit + 0.4 × the
+average, makes sure neither is left out. The final score is 0.75 × pair score + 0.25 × shared parts (semantic
+similarity to both requests together, time, the signed-in person's learned taste, popularity). A pick "suits you
+both" when the two fits are within 0.1; otherwise it leans towards whoever it fits better. Couple requests are
+never saved to mood history, and the explanation the model writes uses no names.
 
 ### Time-aware picks
 

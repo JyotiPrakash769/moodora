@@ -28,6 +28,7 @@ class CatalogRepository(private val api: MoodoraApi) {
 
     // VibeAI. The token interceptor signs these in when there is a session; they work signed out too.
     suspend fun recommend(text: String) = runCatching { api.recommend(RecommendRequest(text)) }
+    suspend fun couple(first: Partner, second: Partner) = runCatching { api.couple(CoupleRequest(first, second)) }
     suspend fun transcribe(wav: ByteArray) = runCatching {
         api.transcribe(wav.toRequestBody("audio/wav".toMediaType())).text
     }

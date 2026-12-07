@@ -164,6 +164,8 @@ data class ProfileState(
     val draft: UserPreferences? = null,
     val facets: Facets? = null,
     val sessions: List<DeviceSession> = emptyList(),
+    /** What MOODORA has learned from the person's reactions. */
+    val taste: app.moodora.android.data.Taste? = null,
     val saving: Boolean = false,
     val message: String? = null,
     val error: String? = null,
@@ -188,6 +190,19 @@ class ProfileViewModel(private val account: AccountRepository, private val catal
         account.me().onSuccess { m -> _state.update { it.copy(me = m) } }
         account.preferences().onSuccess { p -> _state.update { it.copy(saved = p, draft = p) } }
         account.sessions().onSuccess { s -> _state.update { it.copy(sessions = s) } }
+        loadTaste()
+    }
+
+    private suspend fun loadTaste() = account.taste().onSuccess { t -> _state.update { it.copy(taste = t) } }
+
+    /** Called when the profile is shown again, since ratings and saves elsewhere change what has been learned. */
+    fun refreshTaste() = viewModelScope.launch { if (signedIn.value == true) loadTaste() }
+
+    /** Start fresh: earlier reactions stop shaping picks. Lists, ratings and history stay. */
+    fun resetTaste() = viewModelScope.launch {
+        account.resetTaste().fold(
+            { loadTaste(); _state.update { it.copy(message = "Starting fresh") } },
+            { e -> _state.update { it.copy(error = e.message) } })
     }
 
     fun edit(t: (UserPreferences) -> UserPreferences) = _state.update { s -> s.copy(draft = s.draft?.let(t), message = null) }
@@ -198,7 +213,7 @@ class ProfileViewModel(private val account: AccountRepository, private val catal
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
             account.savePreferences(draft).fold(
-                { p -> _state.update { it.copy(saved = p, draft = p, saving = false, message = "Preferences saved") } },
+                { p -> _state.update { it.copy(saved = p, draft = p, saving = false, message = "Preferences saved") }; loadTaste() },
                 { e -> _state.update { it.copy(saving = false, error = e.message) } })
         }
     }

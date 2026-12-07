@@ -24,10 +24,13 @@ public class VibeAiRepository {
         this.jdbc = jdbc;
     }
 
-    /** Everything the ranker needs about one title. {@code similarity} is null without a query vector. */
+    /**
+     * Everything the ranker needs about one title. {@code similarity} is null without a query vector, and
+     * {@code tasteSimilarity} (closeness to what the person enjoyed) without a taste vector.
+     */
     public record Candidate(long id, String type, String country, String language, double popularity, String synopsis,
                             List<String> genres, Map<String, Integer> scores, String method, boolean verified,
-                            String endingTone, Double similarity, Integer minutes, double pct) {}
+                            String endingTone, Double similarity, Integer minutes, double pct, Double tasteSimilarity) {}
 
     /** Hard constraints from the request and the person's own history. Empty lists mean "no constraint". */
     public record Constraints(List<String> types, List<String> countries, List<String> languages,
@@ -50,7 +53,8 @@ public class VibeAiRepository {
      * Three pools, merged: the most popular titles that fit the request, the titles whose emotional profile
      * fits it best, and the titles closest in meaning to the request itself (spec §5.2, steps 5–7).
      */
-    public List<Candidate> candidates(Constraints c, List<Wish> wishes, String queryVector, String model, int perPool) {
+    public List<Candidate> candidates(Constraints c, List<Wish> wishes, String queryVector, String tasteVector, String model,
+                                      int perPool) {
         var where = new StringBuilder(" WHERE TRUE");
         if (!c.types().isEmpty()) where.append(" AND t.content_type = ANY(CAST(:types AS TEXT[]))");
         if (!c.countries().isEmpty()) where.append(" AND t.country_code::text = ANY(CAST(:ccs AS TEXT[]))");
@@ -76,9 +80,11 @@ public class VibeAiRepository {
         }
         String sim = queryVector == null ? "NULL::float8"
                 : "(SELECT 1 - (e.embedding <=> CAST(:q AS vector)) FROM title_embeddings e WHERE e.title_id = t.id AND e.model = :model)";
+        String taste = tasteVector == null || model == null ? "NULL::float8"
+                : "(SELECT 1 - (e.embedding <=> CAST(:tv AS vector)) FROM title_embeddings e WHERE e.title_id = t.id AND e.model = :model)";
         var spec = jdbc.sql("WITH pool AS (" + String.join(" UNION ", pools) + ")"
                 + " SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, CASE WHEN t.runtime_minutes IS NOT NULL THEN t.runtime_minutes ELSE t.episode_minutes END AS minutes, tp.pct, "
-                + GENRES_OF + " AS genres, p.*, " + sim + " AS sim"
+                + GENRES_OF + " AS genres, p.*, " + sim + " AS sim, " + taste + " AS taste_sim"
                 + " FROM pool JOIN titles t ON t.id = pool.id JOIN title_popularity tp ON tp.id = t.id"
                 + " LEFT JOIN title_emotional_profiles p ON p.title_id = t.id");
         if (c.maxMinutes() != null) spec = spec.param("maxmin", c.maxMinutes() + 10);
@@ -88,7 +94,9 @@ public class VibeAiRepository {
         if (!c.excludedGenres().isEmpty()) spec = spec.param("xg", c.excludedGenres().toArray(String[]::new));
         if (!c.excludedIds().isEmpty()) spec = spec.param("xid", c.excludedIds().toArray(Long[]::new));
         if (!c.genres().isEmpty()) spec = spec.param("genres", c.genres().toArray(String[]::new));
-        if (queryVector != null) spec = spec.param("q", queryVector).param("model", model);
+        if (queryVector != null) spec = spec.param("q", queryVector);
+        if (tasteVector != null && model != null) spec = spec.param("tv", tasteVector);
+        if (model != null && (queryVector != null || tasteVector != null)) spec = spec.param("model", model);
         return spec.param("n", perPool).query(this::candidate).list();
     }
 
@@ -96,7 +104,7 @@ public class VibeAiRepository {
     public List<Candidate> candidatesById(List<Long> ids) {
         if (ids.isEmpty()) return List.of();
         var rows = jdbc.sql("SELECT t.id, t.content_type, t.country_code, t.original_language, t.popularity, t.synopsis, CASE WHEN t.runtime_minutes IS NOT NULL THEN t.runtime_minutes ELSE t.episode_minutes END AS minutes, tp.pct, "
-                        + GENRES_OF + " AS genres, p.*, NULL::float8 AS sim FROM titles t JOIN title_popularity tp ON tp.id = t.id"
+                        + GENRES_OF + " AS genres, p.*, NULL::float8 AS sim, NULL::float8 AS taste_sim FROM titles t JOIN title_popularity tp ON tp.id = t.id"
                         + " LEFT JOIN title_emotional_profiles p ON p.title_id = t.id WHERE t.id = ANY(CAST(:ids AS BIGINT[]))")
                 .param("ids", ids.toArray(Long[]::new)).query(this::candidate).list();
         var byId = new java.util.HashMap<Long, Candidate>();
@@ -124,7 +132,8 @@ public class VibeAiRepository {
                 rs.getString("original_language"), rs.getDouble("popularity"), rs.getString("synopsis"),
                 List.of((String[]) rs.getArray("genres").getArray()), scores, rs.getString("method"),
                 rs.getBoolean("verified"), rs.getString("ending_tone"), rs.getObject("sim", Double.class),
-                rs.getObject("minutes", Integer.class), Optional.ofNullable(rs.getObject("pct", Double.class)).orElse(0.5));
+                rs.getObject("minutes", Integer.class), Optional.ofNullable(rs.getObject("pct", Double.class)).orElse(0.5),
+                rs.getObject("taste_sim", Double.class));
     }
 
     /** The active embedding model, if the catalogue has been embedded. */
@@ -169,33 +178,103 @@ public class VibeAiRepository {
     /** A title the person showed they enjoyed, with its emotional profile. */
     public record Felt(long id, String title, Map<String, Integer> scores) {}
 
-    /**
-     * Profiles of titles the person enjoyed (liked in Mood AI, saved, or rated 8+) or turned away
-     * ("dislike", "not my mood"), most recent first. Used only while personalisation is on.
-     */
-    public List<Felt> felt(long userId, boolean enjoyed) {
-        String ids = enjoyed ? """
-                SELECT title_id, created_at FROM user_title_signals WHERE user_id = :u AND signal = 'like'
-                UNION ALL SELECT i.title_id, i.added_at FROM watchlist_items i JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = :u
-                UNION ALL SELECT title_id, rated_at FROM user_ratings WHERE user_id = :u AND rating >= 8"""
-                : "SELECT title_id, created_at FROM user_title_signals WHERE user_id = :u AND signal IN ('dislike', 'not_my_mood')";
-        return jdbc.sql("SELECT t.id, COALESCE(t.international_title, t.original_title) AS name, p.* FROM (SELECT title_id, max(created_at) AS at FROM ("
-                        + ids + ") x(title_id, created_at) GROUP BY title_id) f"
-                        + " JOIN titles t ON t.id = f.title_id JOIN title_emotional_profiles p ON p.title_id = t.id ORDER BY f.at DESC, t.id LIMIT 40")
+    // ---------------------------------------------------------------- learning from you
+
+    /** How much each kind of reaction says about taste. A rating, when there is one, speaks for itself. */
+    private static final String REACTIONS = """
+            WITH ev AS (
+                SELECT title_id, CASE signal WHEN 'like' THEN 1.0 WHEN 'dislike' THEN -1.0 ELSE -0.25 END AS w,
+                       created_at AS at, false AS rated
+                FROM user_title_signals WHERE user_id = :u
+                UNION ALL SELECT title_id, (rating - 5.5) / 4.5, rated_at, true FROM user_ratings WHERE user_id = :u
+                UNION ALL SELECT i.title_id, 0.5, i.added_at, false FROM watchlist_items i
+                          JOIN watchlists w ON w.id = i.watchlist_id WHERE w.user_id = :u
+                UNION ALL SELECT title_id, 0.3, watched_at, false FROM watch_history WHERE user_id = :u
+            ), since AS (
+                SELECT COALESCE(learning_reset_at, '-infinity'::timestamptz) AS at FROM user_preferences WHERE user_id = :u
+            ), per AS (
+                SELECT title_id,
+                       COALESCE(max(w) FILTER (WHERE rated), GREATEST(-1, LEAST(1, sum(w)))) AS w,
+                       max(at) AS at
+                FROM ev WHERE at > (SELECT at FROM since) GROUP BY title_id
+            )
+            """;
+
+    /** The person's reactions since they last started fresh, most recent first. */
+    public List<TasteModel.Example> examples(long userId) {
+        return jdbc.sql(REACTIONS
+                        + " SELECT t.id, COALESCE(t.international_title, t.original_title) AS name, per.w,"
+                        + " extract(epoch FROM now() - per.at) / 86400 AS age, t.country_code, t.original_language, "
+                        + GENRES_OF + " AS genres, p.*"
+                        + " FROM per JOIN titles t ON t.id = per.title_id"
+                        + " LEFT JOIN title_emotional_profiles p ON p.title_id = t.id"
+                        + " ORDER BY per.at DESC, t.id LIMIT 300")
                 .param("u", userId)
                 .query((rs, n) -> {
                     Map<String, Integer> scores = new LinkedHashMap<>();
-                    for (String a : Emotions.ATTRIBUTES) scores.put(a, rs.getInt(a));
-                    return new Felt(rs.getLong("id"), rs.getString("name"), scores);
+                    for (String a : Emotions.ATTRIBUTES) {
+                        int v = rs.getInt(a);
+                        if (!rs.wasNull()) scores.put(a, v);
+                    }
+                    String cc = rs.getString("country_code");
+                    return new TasteModel.Example(rs.getLong("id"), rs.getString("name"), rs.getDouble("w"),
+                            rs.getDouble("age"), scores, List.of((String[]) rs.getArray("genres").getArray()),
+                            rs.getString("original_language"), cc == null ? null : cc.strip());
                 }).list();
     }
 
-    /** Genres of titles the person liked in recommendations. */
-    public List<String> likedGenres(long userId) {
-        return jdbc.sql("""
-                SELECT g.slug FROM user_title_signals s JOIN title_genres tg ON tg.title_id = s.title_id JOIN genres g ON g.id = tg.genre_id
-                WHERE s.user_id = :u AND s.signal = 'like' GROUP BY 1 ORDER BY count(*) DESC LIMIT 4""")
-                .param("u", userId).query(String.class).list();
+    /** The average meaning of titles the person enjoyed recently, as a pgvector literal; empty if there are none. */
+    public Optional<String> tasteVector(List<Long> enjoyed, String model) {
+        if (enjoyed.isEmpty() || model == null) return Optional.empty();
+        return jdbc.sql("SELECT CAST(avg(embedding) AS text) FROM title_embeddings WHERE model = :m AND title_id = ANY(CAST(:ids AS BIGINT[]))")
+                .param("m", model).param("ids", enjoyed.toArray(Long[]::new)).query(String.class).optional()
+                .filter(v -> v != null && !v.isBlank());
+    }
+
+    private volatile Map<String, Double> mean;
+    private volatile long meanAt;
+
+    /** The catalogue's average feel, the baseline taste is measured from. Recomputed hourly. */
+    public Map<String, Double> catalogueMean() {
+        if (mean == null || System.currentTimeMillis() - meanAt > 3_600_000) {
+            String cols = Emotions.ATTRIBUTES.stream().map(a -> "avg(" + a + ")::float8 AS " + a).collect(Collectors.joining(", "));
+            mean = jdbc.sql("SELECT " + cols + " FROM title_emotional_profiles").query((rs, n) -> {
+                var m = new LinkedHashMap<String, Double>();
+                for (String a : Emotions.ATTRIBUTES) {
+                    double v = rs.getDouble(a);
+                    m.put(a, rs.wasNull() ? 5.0 : v);
+                }
+                return Map.copyOf(m);
+            }).single();
+            meanAt = System.currentTimeMillis();
+        }
+        return mean;
+    }
+
+    public Optional<OffsetDateTime> learningResetAt(long userId) {
+        return jdbc.sql("SELECT learning_reset_at FROM user_preferences WHERE user_id = :u").param("u", userId)
+                .query((rs, n) -> rs.getObject(1, OffsetDateTime.class)).optional().filter(java.util.Objects::nonNull);
+    }
+
+    /** "Start fresh": earlier reactions stop teaching the recommender. The person's own records are untouched. */
+    public void resetLearning(long userId) {
+        jdbc.sql("UPDATE user_preferences SET learning_reset_at = now() WHERE user_id = :u").param("u", userId).update();
+    }
+
+    public Map<String, String> names(String table, List<String> codes) {
+        if (codes.isEmpty()) return Map.of();
+        String key = switch (table) {
+            case "genres" -> "slug";
+            case "languages" -> "code";
+            case "countries" -> "code::text";
+            default -> throw new IllegalArgumentException(table);
+        };
+        var out = new LinkedHashMap<String, String>();
+        jdbc.sql("SELECT " + key + " AS k, name FROM " + table + " WHERE " + key + " = ANY(CAST(:c AS TEXT[]))")
+                .param("c", codes.toArray(String[]::new))
+                .query((rs, n) -> Map.entry(rs.getString("k").strip(), rs.getString("name"))).list()
+                .forEach(e -> out.put(e.getKey(), e.getValue()));
+        return out;
     }
 
     public void signal(long userId, long titleId, String signal) {

@@ -63,6 +63,32 @@ FORMAT_WORDS = {"movie": ["movie", "film"], "series": ["series", "show", "season
                 "anime": ["anime"], "documentary": ["documentar", "docu"]}
 
 
+# Words that say the person doesn't want something. Without one, nothing was asked to be avoided.
+NEGATIONS = re.compile(r"\b(no|not|nothing|none|without|avoid|don'?t|never|hate|skip|rather not|too|less|stay away)\b")
+# What people say, for what models write in "avoid".
+AVOID_WORDS = {
+    "horror": ["scar", "fright", "creep", "horror", "spook", "terrif"],
+    "violence": ["violen", "gore", "blood", "brutal", "gory"], "violent": ["violen", "gore", "blood", "brutal", "gory"],
+    "gore": ["gore", "gory", "blood"],
+    "depressing": ["depress", "sad", "heavy", "dark", "bleak", "cry", "tear"], "sad": ["sad", "depress", "cry", "tear", "bleak"],
+    "dark": ["dark", "bleak", "grim"], "intense": ["intense", "stress", "heavy"], "slow": ["slow", "boring", "drag"],
+}
+
+
+def ground_avoid(avoid: list[str], text: str) -> list[str]:
+    """
+    Small models like to list everything a mood "wouldn't want" ("cosy" → avoid comedy, romance, action…). Keep only
+    what the person said no to. Text without Latin letters is left alone, since the cues below are English.
+    """
+    if not re.search(r"[a-z]", text):
+        return avoid[:3]
+    if not NEGATIONS.search(text):
+        return []
+    kept = [a for a in avoid
+            if a.lower()[:4] in text or any(w in text for w in AVOID_WORDS.get(a.lower(), []))]
+    return kept
+
+
 def _grounded(code: str, table: dict[str, list[str]], text: str) -> bool:
     return any(w in text for w in table.get(code, []))
 
@@ -79,6 +105,7 @@ def ground(model: MoodInterpretation, text: str) -> MoodInterpretation:
         or any(w in formats for w in FORMAT_WORDS.get(model.content_type, [])) else "any",
         # Genres are a soft signal, but an invented one still skews results: keep those the text supports.
         "genres": genres,
+        "avoid": ground_avoid(model.avoid, t),
     })
 
 

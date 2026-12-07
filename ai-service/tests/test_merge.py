@@ -67,3 +67,19 @@ def test_notes_in_clarification_are_never_shown():
     m = combine(model, by_rules(text), text)
     assert m.clarification and m.clarification.endswith("?")
     assert "User" not in m.clarification
+
+
+def test_only_what_the_person_said_no_to_is_avoided():
+    # "Cosy" is not a list of everything a cosy evening excludes.
+    text = "Long week. I want something cosy and warm."
+    model = MoodInterpretation(desired_mood="cosy", avoid=["dark", "horror", "comedy", "romance", "action"], engine="llm")
+    assert combine(model, by_rules(text), text).avoid == []
+
+    text = "I want to laugh, but nothing silly or scary"
+    model = MoodInterpretation(desired_mood="amused", avoid=["silly", "horror", "romance"], engine="llm")
+    assert combine(model, by_rules(text), text).avoid == ["silly", "horror"]
+
+    # Not English: the English cues don't apply, so a short list is kept.
+    text = "आज कुछ डरावना नहीं"
+    model = MoodInterpretation(avoid=["horror", "violence", "gore", "sad"], engine="llm")
+    assert combine(model, by_rules(text), text).avoid == ["horror", "violence", "gore"]

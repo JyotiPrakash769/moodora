@@ -40,6 +40,10 @@ interface MoodoraApi {
     @POST("api/v1/ai/recommend")
     suspend fun recommend(@Body body: RecommendRequest): RecommendResult
 
+    /** Couple Mode: picks for two people at once. Never saved to mood history. */
+    @POST("api/v1/ai/couple")
+    suspend fun couple(@Body body: CoupleRequest): CoupleResult
+
     /** Body: a 16 kHz mono WAV recording (audio/wav), never stored by the server. */
     @POST("api/v1/ai/transcribe")
     suspend fun transcribe(@Body wav: RequestBody): TranscribeResponse
@@ -103,6 +107,13 @@ interface MoodoraApi {
 
     @DELETE("api/v1/users/me/recommendation-history")
     suspend fun clearMoodHistory(): Cleared
+
+    @GET("api/v1/users/me/taste")
+    suspend fun taste(): Taste
+
+    /** Start fresh: earlier reactions stop shaping picks. Lists and ratings stay. */
+    @DELETE("api/v1/users/me/taste")
+    suspend fun resetTaste(): retrofit2.Response<Unit>
 
     @GET("api/v1/users/me/for-you")
     suspend fun forYou(@Query("size") size: Int = 20): ForYou

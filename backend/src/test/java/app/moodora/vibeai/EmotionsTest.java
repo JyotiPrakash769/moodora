@@ -39,7 +39,7 @@ class EmotionsTest {
     }
 
     private static Candidate titled(String ending, Map<String, Integer> scores) {
-        return new Candidate(1, "movie", "KR", "ko", 50, null, List.of(), scores, "manual", true, ending, null, null, 0.5);
+        return new Candidate(1, "movie", "KR", "ko", 50, null, List.of(), scores, "manual", true, ending, null, null, 0.5, null);
     }
 
     @Test
@@ -70,10 +70,10 @@ class EmotionsTest {
         assertThat(Recommender.alike(Map.of("warmth", 9, "humour", 9, "heaviness", 1), centroid))
                 .isGreaterThan(Recommender.alike(Map.of("warmth", 2, "humour", 1, "heaviness", 9), centroid));
         var close = new Candidate(3, "movie", "FR", "fr", 50, "x", List.of(),
-                Map.of("warmth", 9, "humour", 8, "heaviness", 1), "ai", false, null, null, 100, 0.4);
+                Map.of("warmth", 9, "humour", 8, "heaviness", 1), "ai", false, null, null, 100, 0.4, null);
         assertThat(Recommender.because(close, liked)).isEqualTo("Liked A");
         var far = new Candidate(4, "movie", "FR", "fr", 50, "x", List.of(),
-                Map.of("warmth", 1, "humour", 2, "heaviness", 9), "ai", false, null, null, 100, 0.4);
+                Map.of("warmth", 1, "humour", 2, "heaviness", 9), "ai", false, null, null, 100, 0.4, null);
         assertThat(Recommender.because(far, liked)).isNull();
     }
 }
