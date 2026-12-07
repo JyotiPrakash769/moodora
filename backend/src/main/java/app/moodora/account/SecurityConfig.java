@@ -2,6 +2,7 @@ package app.moodora.account;
 
 import app.moodora.config.MoodoraProperties;
 import java.util.List;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -24,7 +25,9 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class SecurityConfig {
 
+    // Command-line runs (imports, enrichment) start without a web server and need no filter chain.
     @Bean
+    @ConditionalOnWebApplication
     SecurityFilterChain api(HttpSecurity http, TokenService tokens, MoodoraProperties props) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(c -> c.configurationSource(cors(props)))

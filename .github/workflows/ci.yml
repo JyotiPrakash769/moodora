@@ -35,6 +35,13 @@ jobs:
           distribution: temurin
           java-version: "25"
           cache: gradle
+      # The database starts with only the seed titles; the API tests need a catalogue to rank.
+      - name: Migrate the database
+        run: ./gradlew bootRun --no-daemon --args="--spring.main.web-application-type=none --moodora.enrich.rules-on-startup=false"
+      - name: Load the sample catalogue
+        run: psql -v ON_ERROR_STOP=1 -h localhost -U moodora -d moodora -f src/test/resources/ci-catalogue.sql
+        env:
+          PGPASSWORD: moodora
       - run: ./gradlew test --no-daemon
 
   ai-service:
