@@ -52,6 +52,9 @@ function FeelsLikeRow() {
   return <TitleRow heading={`Because you enjoyed ${q.data.basedOn.title}`} items={q.data.items.map((i) => i.title)} />
 }
 
+/** The newest GitHub release of the project, where the Android APK is published. */
+const ANDROID_RELEASE = 'https://github.com/JyotiPrakash769/moodora/releases/latest'
+
 export function Home() {
   const first = useQuery({ queryKey: ['row', {}], queryFn: () => api.titles({ size: 20 }) })
   return (
@@ -63,10 +66,22 @@ export function Home() {
           <h1 className="font-serif text-4xl leading-tight md:text-5xl">Every mood has a story.</h1>
           <p className="text-silver">Tell us how you feel — or how you want to feel — and we’ll find the film or
             series that fits. From Seoul to Bhubaneswar to Paris.</p>
-          <Link to="/mood" className="inline-flex rounded-full bg-ivory px-6 py-3 font-semibold text-obsidian
-                                      transition hover:scale-[1.03] active:scale-[0.98]">
-            Describe your mood
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link to="/mood" className="inline-flex rounded-full bg-ivory px-6 py-3 font-semibold text-obsidian
+                                        transition hover:scale-[1.03] active:scale-[0.98]">
+              Describe your mood
+            </Link>
+            {/* GitHub always resolves /releases/latest to the newest release, so this never needs updating. */}
+            <a href={ANDROID_RELEASE} target="_blank" rel="noopener noreferrer"
+               className="inline-flex items-center gap-2 rounded-full border border-white/15 px-6 py-3 font-semibold
+                          text-ivory transition hover:scale-[1.03] hover:border-lavender/60 active:scale-[0.98]">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 fill-current">
+                <path d="M17.6 9.48l1.84-3.18a.38.38 0 0 0-.66-.38l-1.86 3.22A11.4 11.4 0 0 0 12 8.08c-1.77 0-3.43.38-4.92 1.06L5.22 5.92a.38.38 0 0 0-.66.38L6.4 9.48A10.8 10.8 0 0 0 1 18h22a10.8 10.8 0 0 0-5.4-8.52zM7 15.25a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5zm10 0a1.25 1.25 0 1 1 0-2.5 1.25 1.25 0 0 1 0 2.5z" />
+              </svg>
+              Get the Android app
+              <span className="sr-only">(opens the latest release on GitHub in a new tab)</span>
+            </a>
+          </div>
         </div>
         <div className="hidden md:block"><Orb state="idle" size={240} /></div>
       </section>
