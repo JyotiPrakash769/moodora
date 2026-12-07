@@ -79,5 +79,6 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # GitHub-hosted runners ship the Android SDK with its licences accepted; the Gradle plugin installs any
+      # missing platform itself.
       - run: ./gradlew assembleDebug --no-daemon
