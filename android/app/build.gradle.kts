@@ -17,6 +17,9 @@ val keystoreProps = rootProject.file("keystore.properties").takeIf { it.exists()
 // The API address built into the app. The emulator reaches the laptop at 10.0.2.2; a release for real phones
 // must use the public https address:  ./gradlew assembleRelease -PmoodoraApi=https://api.example.com/
 val apiBase = (project.findProperty("moodoraApi") as String?) ?: "http://10.0.2.2:8080/"
+// Optional: the website's app-config.json, where the app looks up the API's current address at startup, so the
+// API can move (e.g. a quick tunnel's new address) without a new APK:  -PmoodoraConfig=https://<site>/app-config.json
+val apiConfig = (project.findProperty("moodoraConfig") as String?) ?: ""
 
 android {
     namespace = "app.moodora.android"
@@ -28,9 +31,10 @@ android {
         applicationId = "app.moodora"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         buildConfigField("String", "API_BASE", "\"$apiBase\"")
+        buildConfigField("String", "API_CONFIG", "\"$apiConfig\"")
     }
 
     signingConfigs {
@@ -86,5 +90,8 @@ gradle.taskGraph.whenReady {
     val releasing = allTasks.any { it.project == project && it.name.contains("Release") }
     if (releasing && !apiBase.startsWith("https://") && !apiBase.startsWith("http://10.0.2.2")) {
         throw GradleException("Release builds need -PmoodoraApi=https://…  (got $apiBase)")
+    }
+    if (releasing && apiConfig.isNotEmpty() && !apiConfig.startsWith("https://")) {
+        throw GradleException("-PmoodoraConfig must be an https:// address (got $apiConfig)")
     }
 }

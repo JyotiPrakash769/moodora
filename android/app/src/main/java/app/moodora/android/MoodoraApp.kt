@@ -2,6 +2,7 @@ package app.moodora.android
 
 import android.app.Application
 import app.moodora.android.data.AccountRepository
+import app.moodora.android.data.ApiAddress
 import app.moodora.android.data.CatalogRepository
 import app.moodora.android.data.MoodoraApi
 import app.moodora.android.data.TokenStore
@@ -21,12 +22,18 @@ class MoodoraApp : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val tokens: TokenStore by lazy { TokenStore(this, appScope) }
 
+    /** The API's current address, looked up from the website in release builds. */
+    private val address by lazy {
+        ApiAddress(this, BuildConfig.API_BASE, BuildConfig.API_CONFIG.ifBlank { null }, allowHttp = BuildConfig.DEBUG)
+    }
+
     private val api: MoodoraApi by lazy {
         // encodeDefaults: request bodies must send every field (e.g. personalisationEnabled = true), not only changed ones.
         val json = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = true }
         val client = OkHttpClient.Builder()
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(50, TimeUnit.SECONDS) // local LLM can take a while on a 4 GB GPU
+            .addInterceptor(address.interceptor)
             .addInterceptor(tokens.interceptor(appScope))
             .build()
         Retrofit.Builder()
