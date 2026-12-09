@@ -5,7 +5,7 @@ import { useAuthCacheReset, usePreferences, useSession } from '../session'
 
 const NAV = [
   { to: '/', label: 'Home' },
-  { to: '/explore', label: 'Explore' },
+  { to: '/discover', label: 'Discover' },
   { to: '/mood', label: 'Mood AI', special: true },
   { to: '/watchlist', label: 'Watchlist' },
   { to: '/profile', label: 'Profile' },

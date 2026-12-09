@@ -50,6 +50,10 @@ import app.moodora.android.ui.screens.SignInViewModel
 import app.moodora.android.ui.screens.TitleLibraryViewModel
 import app.moodora.android.ui.screens.WatchlistScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.platform.LocalContext
+import app.moodora.android.ui.screens.DiscoverScreen
+import app.moodora.android.ui.screens.DiscoverViewModel
+import app.moodora.android.ui.screens.RecentSearches
 import app.moodora.android.ui.screens.ExploreScreen
 import app.moodora.android.ui.screens.ExploreViewModel
 import app.moodora.android.ui.screens.HomeScreen
@@ -106,10 +110,13 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
     }
     val homeList = rememberLazyListState()
     val exploreGrid = rememberLazyGridState()
+    val discoverGrid = rememberLazyGridState()
+    val appContext = LocalContext.current.applicationContext
     val factory = remember {
         viewModelFactory {
             initializer { HomeViewModel(repo, account) }
             initializer { ExploreViewModel(repo) }
+            initializer { DiscoverViewModel(repo, RecentSearches(appContext)) }
             initializer { MoodViewModel(repo, account) }
             initializer { LibraryViewModel(account) }
             initializer { ProfileViewModel(account, repo) }
@@ -129,7 +136,13 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
             composable("home") {
                 HomeScreen(viewModel(factory = factory), homeList, open) { nav.navigate("mood") }
             }
-            composable("explore") { ExploreScreen(viewModel(factory = factory), exploreGrid, open) }
+            composable("discover") {
+                DiscoverScreen(viewModel(factory = factory), discoverGrid, open) { nav.navigate("explore") }
+            }
+            // Browsing by filters, reached from Discover.
+            composable("explore", enterTransition = { push(ms) }, popExitTransition = { pop(ms) }) {
+                ExploreScreen(viewModel(factory = factory), exploreGrid, open) { nav.navigate("discover") { launchSingleTop = true } }
+            }
             composable("mood") { MoodScreen(viewModel(factory = factory), open) { signIn(false) } }
             composable("watchlist") { WatchlistScreen(viewModel(factory = factory), open, signIn) }
             composable("profile") { ProfileScreen(viewModel(factory = factory), signIn) }
@@ -151,7 +164,7 @@ private fun MoodoraRoot(repo: app.moodora.android.data.CatalogRepository, accoun
         }
 
         PillNavBar(
-            current = route?.substringBefore('/'),
+            current = route?.substringBefore('/')?.let { if (it == "explore") "discover" else it },
             visible = navVisible,
             onSelect = { target ->
                 navVisible = true

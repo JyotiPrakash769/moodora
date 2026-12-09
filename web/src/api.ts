@@ -46,6 +46,21 @@ export type Facets = {
   minYear: number | null; maxYear: number | null
 }
 
+/** Discover: why a result matched. */
+export type DiscoverMatch = 'title' | 'alias' | 'spelling' | 'words' | 'person' | 'story'
+export type DiscoverHit = { title: TitleSummary; match: DiscoverMatch; why: string; score: number }
+export type DiscoverPerson = { name: string; roles: string[]; titles: number; knownFor: string[] }
+export type Discovery = {
+  query: string
+  /** The title Discover is confident was meant; not repeated in results. */
+  best: DiscoverHit | null
+  results: DiscoverHit[]
+  people: DiscoverPerson[]
+  /** The spelling Discover went with, when the query looked misspelled. */
+  correction: string | null
+  understood: { year: number | null; types: string[]; story: boolean }
+}
+
 export type Page<T> = { items: T[]; page: number; size: number; total: number }
 export type Genre = { slug: string; name: string }
 
@@ -202,6 +217,10 @@ export const api = {
     return request<Page<TitleSummary>>(`/titles?${q}`)
   },
   search: (q: string) => request<TitleSummary[]>(`/titles/search?q=${encodeURIComponent(q)}`),
+  discover: (q: string, signal?: AbortSignal) =>
+    request<Discovery>(`/discover?q=${encodeURIComponent(q)}`, { signal }),
+  suggest: (q: string, signal?: AbortSignal) =>
+    request<DiscoverHit[]>(`/discover/suggest?q=${encodeURIComponent(q)}`, { signal }),
   title: (id: string) => request<TitleDetail>(`/titles/${id}`),
   genres: () => request<Genre[]>('/genres'),
   facets: () => request<Facets>('/facets'),

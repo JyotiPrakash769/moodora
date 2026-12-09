@@ -10,10 +10,31 @@ The website and Android app use exactly these contracts (`web/src/api.ts`, `andr
 | GET | `/meta` | Connectivity check: name, apiVersion, serverTime |
 | GET | `/titles?type&country&language&genre&yearFrom&yearTo&sort&page&size` | Paged. `type=anime` groups anime films and series. `sort` is `popular`, `newest` or `oldest`. `size` ≤ 100 |
 | GET | `/titles/search?q&limit` | Trigram + substring over original/international titles, aliases, people |
+| GET | `/discover?q&limit` | Discover: finds the title someone means (below). `limit` ≤ 50, default 24 |
+| GET | `/discover/suggest?q&limit` | As-you-type predictions, names and people only. `limit` ≤ 12, default 8 |
 | GET | `/titles/{id}` | `id` is the public UUID. Includes `people`, `sources` (name, licence, link; clients must display these) and `emotionalProfile` (0–10 scores, `verified` flag) |
 | GET | `/facets` | Formats, countries, languages and genres that have titles, with counts, plus the year range |
 | GET | `/genres` | Slug + name |
 | POST | `/ai/mood/interpret` | `{ "text": "..." }` → structured interpretation (below). 503 if VibeAI is offline |
+
+### Discover
+
+`GET /discover?q=…` matches the query against every name a title has (original, international and aliases, ignoring accents, punctuation and a leading "the"), its people, and, for descriptions of three or more words, its synopsis and its embedding when VibeAI is running. A year ("titanic 1997") and a kind ("anime", "k-drama", "series") in the query boost matching titles without being required.
+
+```json
+{
+  "query": "intersteller",
+  "best": { "title": { "id": "…", "title": "Interstellar", "year": 2014, "…": "…" }, "match": "spelling", "why": "Close to “Interstellar”", "score": 0.761 },
+  "results": [],
+  "people": [],
+  "correction": "Interstellar",
+  "understood": { "year": null, "types": [], "story": false }
+}
+```
+
+For "miyazaki", `results` are Hayao Miyazaki's films, each with `"match": "person", "why": "Directed by Hayao Miyazaki"`, and `people` lists `{ "name": "Hayao Miyazaki", "roles": ["director"], "titles": 12, "knownFor": ["Spirited Away", "Princess Mononoke", "My Neighbor Totoro"] }`.
+
+`match` is `title`, `alias`, `spelling`, `words` (a description shares words with the title), `person` or `story`; `why` says it in words. `best` is set only when one title clearly stands out, and is not repeated in `results`. `correction` is the title Discover went with when the query looked misspelled. `/discover/suggest` returns a plain list of the same hits.
 
 ### Mood interpretation
 

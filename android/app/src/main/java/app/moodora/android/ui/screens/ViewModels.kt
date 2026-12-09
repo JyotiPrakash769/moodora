@@ -95,7 +95,6 @@ class HomeViewModel(private val repo: CatalogRepository, private val account: Ac
 }
 
 data class ExploreState(
-    val query: String = "",
     val filter: TitleQuery = TitleQuery(),
     val facets: Facets? = null,
     val items: List<TitleSummary> = emptyList(),
@@ -105,7 +104,7 @@ data class ExploreState(
     val loadingMore: Boolean = false,
     val error: String? = null,
 ) {
-    val canLoadMore get() = query.isBlank() && items.size < total
+    val canLoadMore get() = items.size < total
 }
 
 class ExploreViewModel(private val repo: CatalogRepository) : ViewModel() {
@@ -118,24 +117,15 @@ class ExploreViewModel(private val repo: CatalogRepository) : ViewModel() {
         refresh()
     }
 
-    fun onQuery(q: String) { _state.update { it.copy(query = q) }; refresh(debounce = true) }
     fun onFilter(transform: (TitleQuery) -> TitleQuery) { _state.update { it.copy(filter = transform(it.filter)) }; refresh() }
 
-    fun refresh(debounce: Boolean = false) {
+    fun refresh() {
         job?.cancel()
         job = viewModelScope.launch {
-            if (debounce) delay(300)
             _state.update { it.copy(loading = true, error = null) }
-            val s = _state.value
-            if (s.query.isNotBlank()) {
-                repo.search(s.query.trim()).fold(
-                    { r -> _state.update { it.copy(items = r, total = r.size.toLong(), page = 0, loading = false) } },
-                    { e -> _state.update { it.copy(loading = false, error = e.message ?: "Network error") } })
-            } else {
-                repo.titles(s.filter).fold(
-                    { p -> _state.update { it.copy(items = p.items, total = p.total, page = 0, loading = false) } },
-                    { e -> _state.update { it.copy(loading = false, error = e.message ?: "Network error") } })
-            }
+            repo.titles(_state.value.filter).fold(
+                { p -> _state.update { it.copy(items = p.items, total = p.total, page = 0, loading = false) } },
+                { e -> _state.update { it.copy(loading = false, error = e.message ?: "Network error") } })
         }
     }
 

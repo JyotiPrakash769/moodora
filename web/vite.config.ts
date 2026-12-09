@@ -73,7 +73,8 @@ export default defineConfig(({ mode }) => {
     plugins: [react(), tailwindcss(), securityHeaders(apiBase), appConfig(apiBase)],
     server: {
       // In development the backend runs on :8080; production builds call VITE_API_BASE (see docs/deploy.md).
-      proxy: { '/api': 'http://localhost:8080' },
+      // MOODORA_API_PROXY points the dev server at another backend, e.g. a second one on :8090.
+      proxy: { '/api': process.env.MOODORA_API_PROXY ?? 'http://localhost:8080' },
     },
   }
 })

@@ -185,3 +185,25 @@ data class CoupleResult(
     val clarification: String? = null,
     val clarificationFor: String? = null,
 )
+
+/** Discover: a title it found, and why ("title", "alias", "spelling", "words", "person" or "story"). */
+@Serializable
+data class DiscoverHit(val title: TitleSummary, val match: String, val why: String, val score: Double = 0.0)
+
+@Serializable
+data class DiscoverPerson(val name: String, val roles: List<String> = emptyList(), val titles: Long = 0,
+                          val knownFor: List<String> = emptyList())
+
+@Serializable
+data class Understood(val year: Int? = null, val types: List<String> = emptyList(), val story: Boolean = false)
+
+/** [best] is the title Discover is confident was meant, not repeated in [results]; [correction] the spelling it used. */
+@Serializable
+data class Discovery(
+    val query: String,
+    val best: DiscoverHit? = null,
+    val results: List<DiscoverHit> = emptyList(),
+    val people: List<DiscoverPerson> = emptyList(),
+    val correction: String? = null,
+    val understood: Understood = Understood(),
+)

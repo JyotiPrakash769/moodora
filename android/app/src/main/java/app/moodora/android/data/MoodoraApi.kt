@@ -31,6 +31,13 @@ interface MoodoraApi {
     @GET("api/v1/titles/search")
     suspend fun search(@Query("q") q: String): List<TitleSummary>
 
+    @GET("api/v1/discover")
+    suspend fun discover(@Query("q") q: String, @Query("limit") limit: Int = 30): Discovery
+
+    /** As-you-type predictions. */
+    @GET("api/v1/discover/suggest")
+    suspend fun suggest(@Query("q") q: String, @Query("limit") limit: Int = 6): List<DiscoverHit>
+
     @GET("api/v1/titles/{id}")
     suspend fun title(@Path("id") id: String): TitleDetail
 

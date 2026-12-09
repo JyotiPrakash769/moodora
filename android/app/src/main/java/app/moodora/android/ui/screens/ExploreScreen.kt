@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,7 +43,7 @@ private val TYPE_LABELS = mapOf(
 )
 
 @Composable
-fun ExploreScreen(vm: ExploreViewModel, gridState: LazyGridState, onOpen: (String) -> Unit) {
+fun ExploreScreen(vm: ExploreViewModel, gridState: LazyGridState, onOpen: (String) -> Unit, onDiscover: () -> Unit) {
     val s by vm.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
 
@@ -64,11 +63,12 @@ fun ExploreScreen(vm: ExploreViewModel, gridState: LazyGridState, onOpen: (Strin
             Text("Explore", style = MaterialTheme.typography.displaySmall)
         }
         item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedTextField(s.query, vm::onQuery, singleLine = true, shape = RoundedCornerShape(18.dp),
-                placeholder = { Text("Titles or people, any language", color = Silver) },
-                modifier = Modifier.fillMaxWidth())
+            OutlinedButton(onClick = { haptics.performHapticFeedback(HapticFeedbackType.ContextClick); onDiscover() },
+                shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("Looking for something specific? Search in Discover →", color = Silver)
+            }
         }
-        if (s.query.isBlank()) {
+        run {
             val types = listOf(Facet("", "All", 0)) + TYPE_LABELS.keys
                 .filter { k -> k == "anime" || s.facets?.types?.any { it.code == k } == true }
                 .map { Facet(it, TYPE_LABELS.getValue(it), 0) }
@@ -95,7 +95,7 @@ fun ExploreScreen(vm: ExploreViewModel, gridState: LazyGridState, onOpen: (Strin
             s.loading -> items(12) { CardSkeleton() }
             s.error != null -> item(span = { GridItemSpan(maxLineSpan) }) { ErrorState(s.error!!) { vm.refresh() } }
             s.items.isEmpty() -> item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("Nothing matches yet — try another spelling or filter.", color = Silver)
+                Text("Nothing matches yet — try another filter.", color = Silver)
             }
             else -> {
                 itemsIndexed(s.items, key = { _, t -> t.id }) { i, t -> TitleCard(t, i % 30, onOpen) }

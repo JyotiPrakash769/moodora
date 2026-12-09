@@ -22,12 +22,18 @@ import org.springframework.web.client.RestClientException;
 public class VibeAiClient {
     private static final Logger log = LoggerFactory.getLogger(VibeAiClient.class);
     private final RestClient ai;
+    /** For calls made while someone waits on a search: give up quickly and search without them. */
+    private final RestClient quick;
 
     public VibeAiClient(MoodoraProperties props) {
         var factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(3));
         factory.setReadTimeout(Duration.ofSeconds(60));
         this.ai = RestClient.builder().baseUrl(props.aiService().baseUrl()).requestFactory(factory).build();
+        var quickFactory = new SimpleClientHttpRequestFactory();
+        quickFactory.setConnectTimeout(Duration.ofSeconds(1));
+        quickFactory.setReadTimeout(Duration.ofMillis(2500));
+        this.quick = RestClient.builder().baseUrl(props.aiService().baseUrl()).requestFactory(quickFactory).build();
     }
 
     /** Mirrors the service's MoodInterpretation (snake_case on the wire, like /ai/mood/interpret). */
@@ -70,7 +76,7 @@ public class VibeAiClient {
     public record TitleFacts(String id, String title, Integer year, String type, List<String> genres,
                              String synopsis, List<String> traits) {}
 
-    record Embedded(String model, int dims, List<List<Float>> vectors) {}
+    public record Embedded(String model, int dims, List<List<Float>> vectors) {}
     record Profiled(Map<String, Integer> scores, String model) {}
     record Explained(Map<String, String> explanations, String model) {}
 
@@ -87,6 +93,16 @@ public class VibeAiClient {
     public Optional<Embedded> embed(List<String> texts) {
         try {
             return Optional.ofNullable(ai.post().uri("/v1/embed").body(Map.of("texts", texts)).retrieve().body(Embedded.class));
+        } catch (RestClientException e) {
+            log.debug("Embedding unavailable: {}", e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** One text's embedding within about 2.5 s, or empty. */
+    public Optional<Embedded> embedQuickly(String text) {
+        try {
+            return Optional.ofNullable(quick.post().uri("/v1/embed").body(Map.of("texts", List.of(text))).retrieve().body(Embedded.class));
         } catch (RestClientException e) {
             log.debug("Embedding unavailable: {}", e.getMessage());
             return Optional.empty();

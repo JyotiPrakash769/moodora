@@ -22,6 +22,8 @@ class CatalogRepository(private val api: MoodoraApi) {
         api.titles(q.type, q.country, q.genre, q.language, q.yearFrom, q.sort, page, size)
     }
     suspend fun search(q: String) = runCatching { api.search(q) }
+    suspend fun discover(q: String) = runCatching { api.discover(q) }
+    suspend fun suggest(q: String) = runCatching { api.suggest(q) }
     suspend fun title(id: String) = runCatching { api.title(id) }
     suspend fun facets() = runCatching { api.facets() }
     suspend fun interpret(text: String) = runCatching { api.interpret(MoodRequest(text)) }

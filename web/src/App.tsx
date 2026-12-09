@@ -1,6 +1,7 @@
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
 import { RouteError } from './components/RouteError'
+import { Discover } from './pages/Discover'
 import { Explore } from './pages/Explore'
 import { Home } from './pages/Home'
 import { Mood } from './pages/Mood'
@@ -16,6 +17,7 @@ const router = createBrowserRouter([
     errorElement: <RouteError />,
     children: [
       { path: '/', element: <Home /> },
+      { path: '/discover', element: <Discover /> },
       { path: '/explore', element: <Explore /> },
       { path: '/mood', element: <Mood /> },
       { path: '/title/:id', element: <Title /> },

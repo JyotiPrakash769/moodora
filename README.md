@@ -129,6 +129,12 @@ On a physical phone or through the tunnel, build with your API host:
 - Your profile shows what MOODORA has learned, in plain words, and "Start fresh" makes earlier reactions stop shaping picks without touching your lists or ratings.
 - The model's "things to avoid" are now kept only when you actually said no to them, so "something cosy" no longer rules out half the catalogue.
 
+**Discover.**
+
+- One search box that works out which title you mean: the start of a name, a misspelling ("intersteller"), another name it's known by ("kimi no na wa"), an actor or director ("miyazaki"), a year or kind ("titanic 1997", "hospital k-drama"), or what happens in it ("man stranded on mars").
+- Predictions appear as you type, each saying why it matched, and the top one completes inline (Tab or → on the web, "Complete" on Android). A clear winner is shown as the best match, and people get their own cards.
+- Recent searches stay on the device. Explore keeps the country, language and genre filters for browsing.
+
 **Later** (spec §5.4 and §19): emotional journeys, more providers and languages, and moving off the laptop when the audience outgrows it.
 
 ## Principles

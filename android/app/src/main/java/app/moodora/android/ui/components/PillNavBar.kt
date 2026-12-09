@@ -39,7 +39,7 @@ import app.moodora.android.ui.theme.Violet
 data class NavItem(val route: String, val label: String, val special: Boolean = false)
 
 val NAV_ITEMS = listOf(
-    NavItem("home", "Home"), NavItem("explore", "Explore"), NavItem("mood", "Mood AI", special = true),
+    NavItem("home", "Home"), NavItem("discover", "Discover"), NavItem("mood", "Mood AI", special = true),
     NavItem("watchlist", "Watchlist"), NavItem("profile", "Profile"),
 )
 
